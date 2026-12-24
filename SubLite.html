@@ -1,0 +1,347 @@
+<!doctype html><html lang=zh-CN><meta charset=utf-8><meta name=referrer content=no-referrer><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-H7o6S8trvhgQCJPv2RWgOSkbdWxMGa8LmyfGruTO/0M='; script-src-attr 'none'; style-src 'unsafe-inline'; connect-src 'self' https://speed.cloudflare.com; base-uri 'none'; form-action 'none'; object-src 'none'"><meta name=viewport content="width=device-width,initial-scale=1"><title>SubLite · 私人订阅管理</title>
+<style>
+*{box-sizing:border-box}body{margin:0;--bg:#f6f7fb;--card:white;--ink:#191e34;--mut:#737c93;--line:#e8eaf2;--soft:#eeedff;--v:#6554ed;background:var(--bg);color:var(--ink);font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}body.dark{--bg:#101320;--card:#1b2032;--ink:#eef1ff;--mut:#a3abc5;--line:#30364b;--soft:#34305a;--v:#a398ff;color-scheme:dark}
+button,input,select,textarea{font:inherit;color:inherit;border:1px solid var(--line);border-radius:9px;background:var(--card);padding:9px 14px}button{display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;font-weight:500;white-space:nowrap}button:hover{background:var(--soft);color:var(--v)}.primary{background:#6554ed;color:white;border-color:transparent;box-shadow:0 3px 6px #6051ec22}.primary:hover{background:#5441da;color:white}svg{vertical-align:middle;flex:none}.plain{background:none;border:0;padding:6px;color:var(--mut)}.link{color:var(--v);border:0;background:none;padding:5px;font-size:13px}.row,header,.spread,nav button,.legend{display:flex;align-items:center;gap:12px}.spread,header{justify-content:space-between}.wrap{flex-wrap:wrap}aside{position:fixed;inset:0 auto 0 0;width:218px;border-right:1px solid var(--line);background:var(--card);padding:0 16px 22px;display:flex;flex-direction:column;z-index:5;overflow:auto}.brand{height:84px;font-size:24px;letter-spacing:-1px;font-weight:750;padding-left:12px}nav button{width:100%;justify-content:flex-start;border:none;color:var(--mut);padding:12px 16px;margin-bottom:5px;gap:14px}nav .active{color:var(--v);background:var(--soft);font-weight:650}small,.mut{color:var(--mut);font-size:13px}nav small{display:block;margin:24px 15px 10px;font-size:11px;letter-spacing:1.5px}.foot{margin-top:auto;padding:18px 10px 0;border-top:1px solid var(--line)}main{margin-left:218px}header{height:68px;background:var(--card);border-bottom:1px solid var(--line);padding:0 3.2%}article{padding:28px 3.2%;max-width:1550px;margin:auto}.avatar,.tile{display:grid;place-items:center;border-radius:11px;width:36px;height:36px;background:var(--soft);color:var(--v);font-weight:bold}.avatar{border-radius:50%;background:#6454eb;color:white;width:32px;height:32px}h1,h3,p{margin:0}h1{font-size:26px;letter-spacing:-.7px}h3{font-size:16px}p{color:var(--mut);font-size:13px;margin-top:5px}.grid{display:grid;gap:18px;margin:21px 0;grid-template-columns:repeat(4,1fr)}.charts{grid-template-columns:1.85fr 1fr}.card,dialog{border:1px solid var(--line);border-radius:16px;background:var(--card);padding:21px;min-width:0;box-shadow:0 2px 4px #243b7003}.stat{position:relative;overflow:hidden}.number{font-size:31px;font-weight:670;letter-spacing:-1px;margin:10px 0 2px}.spark{position:absolute;bottom:19px;right:16px;width:39%}.green{color:#0ca880}.badge{display:inline-flex;align-items:center;gap:6px;border-radius:6px;padding:3px 8px;background:#14ba8c16;color:#0ba77b;font-size:12px}.badge:before,.dot{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;display:inline-block}.legend{font-size:12px;color:var(--mut);margin:10px 0;gap:7px}.donut{width:156px;aspect-ratio:1;margin:17px auto;border-radius:100%;display:grid;place-items:center}.hole{background:var(--card);width:75%;height:75%;border-radius:100%;display:grid;place-content:center;text-align:center}.hole b{font-size:26px}.scroll{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:left;font-size:13px}td,th{padding:15px 13px;border-bottom:1px solid var(--line)}th{color:var(--mut);font-weight:500;background:var(--bg);padding-block:10px;font-size:12px}tr:last-child td{border:0}.bar{height:5px;border-radius:5px;background:var(--line);margin-top:5px;overflow:hidden}.bar i{display:block;height:100%;background:#7464f6}.mini{font-size:12px;padding:6px 9px}.list{margin-top:22px}.list>.spread{margin-bottom:16px}dialog{color:inherit;width:min(530px,94vw);padding:25px;max-height:90vh}dialog::backdrop{background:#14193066;backdrop-filter:blur(3px)}label{display:block;margin:15px 0 6px}input:not([type=checkbox]),textarea,form select{width:100%}textarea{min-height:120px;resize:vertical}input[type=checkbox]{accent-color:#6554ed}.item{padding:16px 0;border-bottom:1px solid var(--line)}.item:last-child{border:none}.switch{appearance:none;background:#abb2c6;border:0;border-radius:20px;width:39px;height:22px;cursor:pointer;flex:none;padding:3px}.switch:before{content:'';display:block;border-radius:100%;background:white;width:16px;height:16px}.switch:checked{background:#6655ec}.switch:checked:before{margin-left:auto}#toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#232840;color:white;padding:12px 20px;border-radius:10px;z-index:10}#menu{display:none}.graph{width:100%;height:211px;overflow:visible}.graph text{font-size:11px;fill:var(--mut)}.intro{margin-bottom:22px}.notice{background:var(--soft);color:var(--v);padding:12px;border-radius:9px;margin:14px 0;font-size:13px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);padding:14px;border-radius:10px}
+@media(max-width:1100px){aside{width:178px;padding-inline:10px}main{margin-left:178px}.grid{gap:12px}.card{padding:16px}.spark{width:31%;bottom:34px}.charts{grid-template-columns:1.55fr 1fr}}
+@media(max-width:900px){aside{display:none;width:210px;box-shadow:10px 0 40px #1113}aside.open{display:flex}main{margin:0}#menu{display:flex}.grid{grid-template-columns:1fr 1fr}.charts{grid-template-columns:1fr}.hide{display:none}.intro{align-items:start;flex-wrap:wrap}header{height:57px}.spark{width:36%}article{padding:18px 4%}.stat{padding:13px}.tile{width:29px;height:29px}.stat .row{gap:7px}.number{font-size:26px}.row{gap:8px}.stat small{font-size:11px}h1{font-size:23px}.graph{height:180px}.intro button{font-size:13px}}
+
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}.tools .chosen{background:var(--soft);color:var(--v);border-color:transparent}.ping{font-weight:650;font-variant-numeric:tabular-nums}.cellnote{display:block;font-size:11px;color:var(--mut)}.schedule{margin-bottom:16px}.schedule .tile{flex:none}.warn{color:#db8335}button:disabled{opacity:.5}
+@media(max-width:680px){
+input,textarea,select{font-size:16px;min-width:0}article{padding:18px 14px 88px}.intro>.row,.schedule,.schedule>.row{flex-wrap:wrap}.intro>.row{width:100%}.intro>.row button{flex:1;padding:11px 8px}.schedule button{width:100%}.tools button{font-size:12px;padding:9px}.scroll{overflow:visible}table,tbody,tr,td{display:block;white-space:normal}tr:first-child{display:none}tr{padding:13px 0;border-bottom:1px solid var(--line)}tr:last-child{border:none}td{display:flex;justify-content:flex-end;align-items:center;gap:7px;text-align:right;border:none;padding:5px 0;overflow-wrap:anywhere}td:first-child{justify-content:flex-start;text-align:left;font-weight:650;font-size:15px}td:not(:first-child):before{content:attr(data-label);color:var(--mut);margin-right:auto;white-space:nowrap;font-size:12px}td:last-child button{background:var(--soft);padding:8px 12px}td .bar{display:none}td .cellnote{white-space:normal}.list>.spread{margin-bottom:0}.card{padding:14px}.stat{padding:12px}.graph{height:auto}.graph text{font-size:16px}.spark{bottom:39px;width:29%}dialog{padding:18px}aside.open:after{content:'';position:fixed;left:210px;top:0;right:0;bottom:0;background:#10152955}.item{overflow-wrap:anywhere}.item>div{min-width:0}.tile{flex:none}#toast{width:max-content;max-width:90vw}.notice{overflow-wrap:anywhere}#filter{max-width:39%}#rows td:nth-child(4){flex-wrap:wrap}.intro p{font-size:12px}}
+ .pickbar{position:sticky;top:0;z-index:2;background:var(--card);border-block:1px solid var(--line);padding:10px 0;margin-bottom:12px}.pickbar button{font-size:13px}.pickbar b{color:var(--v)}.checknode{display:flex;align-items:center;margin:0;gap:9px;cursor:pointer}.checknode input{width:18px;height:18px;flex:none}.testbox{margin-bottom:14px}.testbox p{max-width:700px}.protocols{padding-top:10px;border-top:1px solid var(--line)}.checknode span{overflow-wrap:anywhere}.pickbar .row{flex-wrap:wrap}#pickedList{max-height:156px;overflow:auto}button:disabled{cursor:default}#probeResult{font-weight:600;color:var(--v)}@media(max-width:680px){.pickbar{gap:4px}.pickbar button{padding:9px 6px;font-size:12px}.pickbar .row{gap:4px}.testbox .spread{gap:6px}.tools{gap:5px}.checknode{min-height:36px}.testbox .switch{margin-left:auto}} #url{width:100%;margin:14px 0 6px;white-space:normal;overflow-wrap:anywhere;text-align:left;font:13px/1.7 ui-monospace,monospace;background:var(--soft);color:var(--v);padding:15px;border:1px dashed var(--v);justify-content:space-between}#url span{min-width:0}#copyNote{min-height:24px;margin-bottom:10px}.success{color:#0ca880}.copyline{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:6px}.copyline button{font-size:12px}.copyicon{padding:6px;color:var(--v);border:0;background:transparent}.resultActions button{flex:1}.resultActions{flex-wrap:wrap}#manual{min-height:85px;font:13px/1.5 monospace}.copyline small{font-size:12px}dialog h3{overflow-wrap:anywhere}#summary{overflow-wrap:anywhere;margin:15px 0 0}#summary b{font-size:16px}dialog{max-height:88dvh;overflow:auto}@media(max-width:680px){td:last-child{flex-wrap:wrap}td:last-child button{min-height:38px;padding:8px}.resultActions button{min-height:44px}.copyicon{min-width:38px;min-height:38px}#url{font-size:12px}} .rulegrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr));gap:14px;margin:16px 0 24px}.rulegrid .card{display:flex;flex-direction:column;gap:9px;overflow-wrap:anywhere}.rulegrid .row{margin-top:auto;flex-wrap:wrap}.rulegrid h3{font-size:15px}.rulegrid a{color:var(--v);font-size:13px;text-decoration:none}.rulegrid small{font-size:12px}.rulegrid .badge{align-self:flex-start}.rulecard{min-width:0;overflow-wrap:anywhere}.rulecard pre{max-height:230px;overflow:auto}.rulechoice{display:flex;gap:9px;align-items:center;padding:9px;margin:4px 0;border-radius:8px;background:var(--bg);overflow-wrap:anywhere}.rulechoice input{flex:none;width:17px;height:17px}.rulechoice span{min-width:0}.rulechoice select{width:85px;margin-left:auto;padding:5px;font-size:13px}.rulechoice small{display:block;font-size:11px}#ruleBox{max-height:240px;overflow:auto}#attached{overflow-wrap:anywhere} .rulegrid button{padding:7px 9px} dialog:has(#ruleBox){width:min(640px,95vw)}#ruleBox{max-height:none;overflow:visible}.route{background:var(--bg);padding:10px 12px;border-radius:12px;border:1px solid var(--line);margin:10px 0}.route .row{gap:5px;min-width:0}.route button{padding:5px 10px}.route b{overflow-wrap:anywhere}.route select{margin-top:7px;text-overflow:ellipsis}.grip{touch-action:none;cursor:grab;font-size:23px;color:var(--mut);padding:0 5px}.route.over{border-color:var(--v);background:var(--soft)}#audit{padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-top:10px;font-size:13px}#addRoute{color:var(--v);font-weight:600}#routes{max-height:340px;overflow:auto}.route button:disabled{opacity:.32}#ruleBox select{min-width:0;max-width:100%}  .easy{background:linear-gradient(112deg,var(--card),var(--soft));padding:22px 24px}.easy h3{font-size:19px}.easy #fastnote{color:var(--v);margin:13px 0 5px}.easy .row{gap:8px}details{margin:14px 0}summary{cursor:pointer;color:var(--mut);font-size:13px;padding:6px 0} .pickbar{flex-wrap:wrap}#fastfmt{max-width:100%} @media(max-width:680px){.easy{padding:15px}.easy .row{width:100%}.easy select{flex:1}.easy .link{font-size:12px}.easy .row{gap:4px}.easy button{min-height:38px}.pickbar .row{justify-content:space-between;width:100%}} </style>
+<aside><div class="brand row"><svg width="34" height="37" viewBox="0 0 34 37"><path fill="#a99eff" d="M0 26 17 16 34 26 17 36Z"/><path fill="#806dff" stroke="white" stroke-width="1.5" d="M0 19 17 9 34 19 17 29Z"/><path fill="#5945eb" stroke="white" stroke-width="1.5" d="M0 12 17 2 34 12 17 22Z"/></svg>SubLite</div><nav></nav><div class=foot><span class=badge>私人工作区</span><p>SubLite · v0.8</p></div></aside>
+<main><header><div class=row><button id=menu class=plain data-click="$('aside').classList.toggle('open')">☰</button><span class="mut hide">工作空间　 / </span><b id=crumb></b></div><div class=row><button class=plain id=theme data-click="document.body.classList.toggle('dark')" title=切换明暗模式></button><button class=plain id=bell data-click="logs()" title=更新记录></button><span style="border-left:1px solid var(--line);height:22px;margin:0 6px"></span><button class=plain data-click="go(7)"><span class=avatar>M</span><b>管理员</b>⌄</button></div></header><article></article></main><dialog></dialog><div id=toast hidden></div>
+<script>
+const $=q=>document.querySelector(q),esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;'),paths=[
+'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+'M3 17a14 14 0 0 1 14 4M3 10a14 14 0 0 1 11 11M3 3a18 18 0 0 1 18 18M4 20h.1',
+'M9 3h6v5H9z M2 16h7v5H2z M15 16h7v5h-7z M12 8v4M5 16v-4h14v4',
+'M10 13a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2',
+'M3 7h18l-5-5M21 17H3l5 5',
+'M4 6h7m4 0h5M4 12h2m4 0h10M4 18h10m4 0h2M11 4v4M6 10v4M14 16v4',
+'M3 10a9 9 0 1 1 2 8M3 4v6h6M12 7v5l3 2',
+'M12 9a3 3 0 1 0 .1 0M9 4l1-2h4l1 2 3 1 2 3-1 3v2l1 3-2 3-3 1-1 2h-4l-1-2-3-1-2-3 1-3v-2L4 8l2-3z',
+'M20 15A9 9 0 0 1 9 3a9 9 0 1 0 11 12Z',
+'M5 10a7 7 0 0 1 14 0v5l2 3H3l2-3zM10 21h4',
+'M12 4v16M4 12h16','M21 10a9 9 0 1 0-2 8M21 4v6h-6','M3 12h4l3-8 4 16 3-8h4','M12 16V3M7 8l5-5 5 5M3 15v6h18v-6','M12 3v13m-5-5 5 5 5-5M3 17v4h18v-4']
+const icon=(i,s=19)=>'<svg width="'+s+'" height="'+s+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[i]+'"/></svg>',pages=['仪表盘','机场管理','节点管理','订阅管理','订阅转换','规则管理','备份恢复','系统设置'],colors=['#6958ee','#16b493','#478cf7','#fa9a42'],regions=['🇭🇰 香港','🇯🇵 日本','🇸🇬 新加坡','🇺🇸 美国','🇹🇼 台湾'],formats=['Base64','Mihomo / Clash','sing-box','Surge','Quantumult X','Loon','URI'],features=['自动添加地区旗帜','自动重命名节点','移除机场广告','过滤过期及流量提示','按国家和地区分类','去除重复节点','正则表达式替换','自定义节点排序','合并机场并保留来源']
+let page=0,days=7,sources=[],nodes=[],rules=['智能分流','全局代理','仅节点'],subs=[],opts=features.map((_,i)=>i!==6),logsList=[],timer
+$('#theme').innerHTML=icon(8);$('#bell').innerHTML=icon(9)
+function toast(t){clearTimeout(timer);$('#toast').textContent=t;$('#toast').hidden=false;timer=setTimeout(()=>$('#toast').hidden=true,2700)}
+function btn(t,a,c='',i){return '<button class="'+c+'" data-click="'+a+'">'+(i==null?'':icon(i,16))+t+'</button>'}
+function go(i){if(i!==2){editCombo=null;chosen.clear()}page=i;$('aside').classList.remove('open');$('#crumb').textContent=pages[i];$('nav').innerHTML=pages.map((p,j)=>({0:'<small>工作台</small>',4:'<small>配置工具</small>',6:'<small>系统</small>'}[j]||'')+btn(p,'go('+j+')',i===j?'active':'',j)).join('');render();scrollTo(0,0)}
+function table(head,rows){return '<div class=scroll><table><tr>'+head.split(' ').map(x=>'<th>'+x+'</th>').join('')+'</tr>'+rows.map(r=>'<tr>'+r.map((v,i)=>'<td data-label="'+head.split(' ')[i]+'">'+v+'</td>').join('')+'</tr>').join('')+'</table></div>'}
+const count=s=>nodes.filter(n=>n.src===s).length,tag=x=>x?'<span class=badge>正常</span>':'<span class=mut>已停用</span>'
+function airports(){if(!sources.length)return '<p>还没有机场。可添加机场地址，或直接导入节点。</p>';return table('机场名称 状态 节点数 流量使用 更新周期 最近更新 操作',sources.map((s,i)=>['<div class=row><span class=tile style="color:'+colors[i%4]+';background:'+colors[i%4]+'16">'+esc(s.name[0])+'</span><b>'+esc(s.name)+'</b></div>',tag(s.enabled),count(s.name),s.total?esc(s.used)+' / '+esc(s.total)+' GB<div class=bar><i style="width:'+Math.min(100,Number(s.used||0)/Number(s.total)*100)+'%"></i></div>':'—',(s.cycle==='跟随全局'?'全局 · '+esc(period):esc(s.cycle)),esc(s.time),copyIcon('复制机场地址','copyValue(sources['+i+'].url)')+btn('编辑','source('+i+')','link')]))}
+function home(){
+ const counts=[nodes.length,nodes.filter(n=>n.ok==null).length,sources.length,subs.length]
+ const stats='<div class=grid>'+['节点总数','待检测','机场订阅','分发组合'].map((x,i)=>'<section class="card stat"><div class=row><span class=tile>'+icon([2,12,1,3][i])+'</span>'+x+'</div><div class=number>'+counts[i]+'</div></section>').join('')+'</div>'
+ return stats+'<section class=card><div class=spread><h3>机场概览</h3>'+btn('管理机场 →','go(1)','link')+'</div>'+airports()+'</section>'}
+const field=(t,k,v='')=>'<label>'+t+'</label><input required name="'+k+'" value="'+esc(v)+'">',select=(t,k,a,v)=>'<label>'+t+'</label><select name="'+k+'">'+a.map(x=>'<option '+(x===v?'selected':'')+'>'+esc(x)+'</option>').join('')+'</select>',area=(t,k,v='')=>'<label>'+t+'</label><textarea required name="'+k+'">'+esc(v)+'</textarea>',check=(t,v)=>'<label class=spread>'+t+'<input class=switch name=enabled type=checkbox '+(v?'checked':'')+'></label>'
+function modal(t,html,save,action='保存'){let d=$('dialog');d.innerHTML='<div class=spread><h3>'+t+'</h3>'+btn('✕',"$('dialog').close()",'plain')+'</div><form>'+html+'<p id=err style="color:#ef6554"></p>'+(save?'<div class=row style="justify-content:flex-end;margin-top:22px"><button type=button data-click="this.closest(\'dialog\').close()">取消</button><button class=primary>'+action+'</button></div>':'')+'</form>';d.querySelector('form').onsubmit=e=>{e.preventDefault();try{if(!save)return;const next=save(Object.fromEntries(new FormData(e.target)));note(t);d.close();if(typeof next==='function'){if(page===2&&nodes.length){selection();nodeTable()}else render();next();return}go(page);toast(t==='导入节点'?logsList[0]:'已更新')}catch(e){note(t,'未完成');$('#err').textContent=e instanceof SyntaxError?'数据格式有误':e.message}};d.showModal()}
+function logs(){modal('更新记录',!logsList.length?'<p>暂无记录</p>':logsList.map(t=>'<div class=item>'+esc(t)+'</div>').join(''))}
+let period='每天',at='04:00',mode='new',removed=0,pass=0
+const stamp=(d=new Date())=>d.toLocaleString('sv-SE').slice(5,16)
+
+function dedup(){
+ let seen=new Set(),before=nodes.length
+ nodes=nodes.filter(n=>{if(!n.url?.trim())return false
+ let key=n.url.trim().split('#')[0]
+ if(seen.has(key))return false
+ seen.add(key);return true})
+ let diff=before-nodes.length;removed+=diff;return diff
+}
+function plan(){modal('全局更新计划',select('所有跟随全局的机场','period',['每天','每 12 小时','每 6 小时','仅手动'],period)+'<label>首次执行时间 · 浏览器本地时间</label><input type=time required name=at value="'+esc(at)+'"><label><input type=checkbox name=all> 将所有机场改为跟随全局</label><div class=notice>已停用的机场会跳过。单独设定周期的机场按自己的计划更新。当前版本不执行后台任务。</div>',v=>{period=v.period;at=v.at;if(v.all)sources.forEach(s=>s.cycle='跟随全局')})}
+function schedule(){let a=sources.filter(s=>s.enabled&&s.cycle==='跟随全局').length
+return '<div class="card spread schedule"><div class=row><span class=tile>'+icon(11)+'</span><div><h3>全局更新 · '+esc(period)+(period==='仅手动'?'':' '+esc(at))+'</h3><p>'+a+' 个机场跟随全局 · '+(sources.filter(s=>s.enabled).length-a)+' 个独立设置 · 仅保存计划，尚未接入调度</p></div></div>'+btn('修改计划','plan()')+'</div>'}
+
+function source(i){let s=sources[i]||{enabled:true};modal(s.name?'编辑机场':'添加机场','<div class=notice>仅登记地址，不会自动拉取。节点请通过导入功能添加。</div>'+field('机场名称','name',s.name)+field('订阅地址','url',s.url||'')+fieldCopy('机场地址')+select('自动更新周期','cycle',['跟随全局','仅手动','1 小时','6 小时','12 小时','每天','每周'],s.cycle)+field('User-Agent','ua',s.ua||'自动识别')+check('启用机场',s.enabled),v=>{if(!/^https?:\/\//.test(v.url)||!v.name.trim()||['全部','自建','手动导入'].includes(v.name)||sources.some(x=>x!==s&&x.name===v.name))throw Error('请检查地址或更换机场名称');if(s.name){[...nodes,...subs].forEach(n=>{if(n.src===s.name)n.src=v.name})}else{sources.push(s);s.time='未拉取'}Object.assign(s,v,{enabled:!!v.enabled})})}
+function download(name,data){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'text/plain;charset=utf-8'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+function upload(q){let f=$(q).files[0];if(f&&f.size>2000000){$('#err').textContent='文件限 2 MB';return}if(f)f.text().then(t=>$('#raw').value=t)}
+function importNodes(){modal('导入节点','<div class=notice>粘贴 URI 或上传纯文本列表。数据只在当前页面保留，请在关闭前下载备份。</div><input type=file id=file accept=".txt" data-change="upload(\'#file\')"><label>节点链接 · 每行一条</label><textarea id=raw name=raw required placeholder="粘贴 URI 列表"></textarea>',v=>{let a=v.raw.trim().split(/\r?\n/).filter(Boolean).map((x,i)=>{let m=x.trim().match(/^(vless|vmess|trojan|ssr?|hysteria2?|hy2|tuic|socks5?|https?|wireguard|anytls):\/\/(.+)$/i);if(!m)throw Error('第 '+(i+1)+' 行无法识别，未导入。当前仅解析 URI 前缀和名称。');return {name:decodeURIComponent(x.split('#')[1]||'节点 '+(i+1)),type:m[1].toUpperCase(),src:'手动导入',url:x.trim(),ok:null}});if(!a.length||a.some(n=>!n.url.split('://')[1].split('#')[0].trim()))throw Error('请提供有效的节点链接');nodes.push(...a);let diff=dedup();logsList.unshift('导入 '+(a.length-diff)+' 条，跳过重复 '+diff+' 条');mode='new';protocol='全部';page=2;$('#crumb').textContent=pages[2]},'导入节点')}
+function editNode(i){let n=nodes[i];modal('编辑节点',field('节点名称','name',n.name)+field('协议','type',n.type)+area('节点链接','url',nodeURI(n))+fieldCopy('节点链接'),v=>{if(!/^[a-z0-9]+:\/\/[^\s#]+/i.test(v.url.trim()))throw Error('请填写节点链接');Object.assign(n,v,{ok:null,ms:null,last:null});dedup()})}
+let testing=false,activeProbe=null,protocol='全部',chosen=new Set(),visibleNodes=[],editCombo=null,probeText='尚未测试'
+function ensureIDs(){for(let n of nodes){if(!n.uid)n.uid=crypto.randomUUID()}
+ for(let id of chosen)if(!nodes.some(n=>n.uid===id&&n.ok!==false))chosen.delete(id)}
+function controls(){return '<section class="card testbox"><div class=spread><div><h3>客户端检测 · '+(testing?'已开启':'已关闭')+'</h3><p>仅本次页面有效，更新机场不会触发检测。</p></div><input aria-label="启用客户端检测" type=checkbox class=switch '+(testing?'checked':'')+' data-change="toggleProbe(this.checked)"></div>'+(testing?'<div class=notice>请先在本机客户端选择线路，并确保测速域名走该线路。手动点击将向 speed.cloudflare.com 发起一次 HTTPS 请求，对方可见出口 IP。不会发送节点配置。</div><div class="row wrap">'+btn('测当前网络一次','probe()','primary',12)+'<span id=probeResult>'+esc(probeText)+'</span></div><p>仅反映浏览器当前路径，无法确认具体代理节点，不改变节点状态。</p>':'')+'</section>'}
+function toggleProbe(v){note(v?'启用检测':'关闭检测');testing=v;if(!v){activeProbe?.abort();activeProbe=null;probeText='尚未测试'}render()}
+async function probe(){if(!testing||activeProbe)return
+ const c=new AbortController();activeProbe=c;const timer=setTimeout(()=>c.abort(),8000)
+ const start=performance.now();$('#probeResult').textContent='检测中…'
+ try{const res=await fetch('https://speed.cloudflare.com/__down?bytes=0',{signal:c.signal,credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',redirect:'error'});if(!res.ok)throw Error();await res.arrayBuffer();if(activeProbe===c)probeText=Math.round(performance.now()-start)+' ms · HTTPS · '+stamp()}
+ catch{if(activeProbe===c)probeText='未取得结果，可能超时或被浏览器拦截'}
+ finally{clearTimeout(timer);if(activeProbe===c){activeProbe=null;if($('#probeResult'))$('#probeResult').textContent=probeText}}}
+const kind=n=>({HY2:'Hysteria2',HYSTERIA2:'Hysteria2',TROJAN:'Trojan',VMESS:'VMess',SHADOWSOCKS:'SS'}[n.type.toUpperCase()]||n.type.toUpperCase())
+function matches(s,n){return n.ok!==false&&!!n.url&&!sources.some(a=>a.name===n.src&&!a.enabled)&&(s.ids?s.ids.includes(n.uid):s.src==='全部'||s.src===n.src)}
+function selection(){let bar=$('#pick');if(!bar)return
+bar.innerHTML='<b>已选 '+chosen.size+' 个</b><div class=row>'+btn('选中本组','pickAll()','link')+btn('清空','clearPick()','plain')+(editCombo?btn('保存组合','compose()','primary'):btn('高级配置','compose()','link')+btn('一键生成','quick()','primary'))+(editCombo?btn('退出修改','cancelEdit()','plain'):'')+'</div>'}
+function pickAll(){visibleNodes.forEach(n=>{if(n.ok!==false)chosen.add(n.uid)});nodeTable()}
+function clearPick(){chosen.clear();nodeTable()}
+function cancelEdit(){editCombo=null;clearPick()}
+function pickOne(i,yes){let n=nodes[i];if(n.ok===false)return;if(yes)chosen.add(n.uid);else chosen.delete(n.uid);selection()}
+function changeGroup(i){protocol=groups()[i];nodeTable()}
+function groups(){return ['全部',...new Set(nodes.map(kind))]}
+function compose(){if(!chosen.size)return toast('请先勾选节点');let items=nodes.filter(n=>chosen.has(n.uid)&&n.ok!==false),s=editCombo||{enabled:true,fmt:preferred,external:defaults(preferred)}
+modal(editCombo?'修改节点组合':'生成组合订阅',field('订阅名称','name',s.name||('我的组合 '+(1+subs.filter(x=>x.ids).length)))+'<div class=notice>已选 '+items.length+' 个节点 · 待检测节点可手动加入，已知超时节点自动排除。</div><div id=pickedList>'+items.map(n=>'<p>'+esc(n.name)+' · '+esc(kind(n))+' · '+esc(n.src)+'</p>').join('')+'</div>'+select('配置模板','rule',rules,s.rule)+select('输出格式','fmt',formats,s.fmt)+'<label>规则优先级与节点分配</label><div id=ruleBox></div>'+check('启用订阅',s.enabled),v=>{if(!items.length)throw Error('请先选择节点');attachRules(v);s.quick=false;if(!editCombo){s.id=crypto.randomUUID();subs.unshift(s)}Object.assign(s,v,{enabled:!!v.enabled,src:'手选组合',ids:items.map(n=>n.uid)});const changed=!!editCombo;chosen.clear();editCombo=null;return resultFor(s,changed)},'保存订阅');rulePicker(s,items)}
+function modify(i){let s=subs[i];if(!s.ids)return sub(i);editCombo=s;chosen=new Set(s.ids);protocol='全部';mode='new';go(2)}
+function nodeTools(){return '<div class="spread wrap"><h3>节点池</h3><small>自动去重已开启 · 已去重 '+removed+' 条</small></div><div class=tools>'+['live','down','new'].map((m,i)=>btn(['可用','不可用','待检测'][i]+' '+nodes.filter(n=>state(n)===m).length,"mode='"+m+"';render()",mode===m?'chosen':'')).join('')+'</div><p style="margin-bottom:14px">可跨协议勾选，待检测节点也可加入组合，超时节点不参与分发。</p><div id=chips class="tools protocols"></div>'}
+function state(n){return n.ok==null?'new':n.ok?'live':'down'}
+function nodeTable(){let q=$('#search').value.toLowerCase(),f=$('#filter').value
+let gr=groups();if(!gr.includes(protocol))protocol='全部'
+$('#chips').innerHTML=gr.map((g,i)=>btn(esc(g)+' '+nodes.filter(n=>state(n)===mode&&(i===0||kind(n)===g)).length,'changeGroup('+i+')',g===protocol?'chosen':'')).join('')
+visibleNodes=[]
+let rows=nodes.flatMap((n,i)=>state(n)===mode&&(protocol==='全部'||kind(n)===protocol)&&[n.name,n.src,n.type].join(' ').toLowerCase().includes(q)&&(f==='全部'||f===n.src)?(visibleNodes.push(n),[['<label class=checknode><input type=checkbox '+(chosen.has(n.uid)?'checked ':'')+(n.ok===false?'disabled ':'')+' data-change="pickOne('+i+',this.checked)"><span>'+esc(n.name)+'</span></label>',esc(n.src),esc(kind(n)),'<div><span class="ping '+(n.ok?'green':'warn')+'">'+(n.ok===false?'超时 · 上次 ':'')+(n.ms?esc(n.ms)+' ms':'暂无记录')+'</span><span class=cellnote>'+esc(n.last||'待检测')+'</span></div>',copyIcon('复制节点链接','copyValue(nodeURI(nodes['+i+']))')+btn('编辑','editNode('+i+')','link')+btn('删除','removeItem(2,'+i+')','plain')]]):[]);selection()
+$('#rows').innerHTML=rows.length?table('节点名称 来源 协议 最近成功Ping 操作',rows):'<div class=notice>没有符合条件的节点</div>'}
+
+function removeItem(k,i){let a=k===2?nodes:subs;modal('确认删除','<p>删除 '+esc(a[i].name)+'？</p>',()=>a.splice(i,1),'删除')}
+function sub(i,preferred){if(!nodes.length)return importNodes();let s=subs[i]||{enabled:true,fmt:targets.includes(preferred)?preferred:formats[1]};modal(s.name?'修改订阅':'新建订阅',field('订阅名称','name',s.name)+select('节点来源','src',['全部',...new Set(nodes.map(n=>n.src))],s.src)+select('配置模板','rule',rules,s.rule)+select('输出格式','fmt',formats,s.fmt)+'<label>规则优先级与节点分配</label><div id=ruleBox></div>'+check('启用订阅',s.enabled),v=>{if(!nodes.some(n=>matches(v,n)))throw Error('该来源没有可用节点');attachRules(v);let changed=!!s.name;if(!changed){subs.push(s);s.id=crypto.randomUUID()}Object.assign(s,v,{enabled:!!v.enabled});return resultFor(s,changed)});rulePicker(s)}
+const copyMark='<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M5 16H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v1"/></svg>'
+const copyIcon=(label,action)=>'<button type="button" class="copyicon" title="'+label+'" aria-label="'+label+'" data-click="'+action+'">'+copyMark+'</button>'
+function output(s,fmt=s.fmt){
+ const items=nodes.filter(n=>matches(s,n))
+ if(!items.length)return ''
+ const text=items.map(n=>n.url).join('\n')
+ if(fmt==='URI')return text
+ if(fmt==='Base64'){let binary='';for(const b of new TextEncoder().encode(text))binary+=String.fromCharCode(b);return btoa(binary)}
+ return JSON.stringify({client:fmt,name:s.name,template:s.rule,nodes:items.map(n=>({name:n.name,url:n.url})),routes:(s.external||[]).map(e=>({target:e.policy,rule:library.find(x=>x.id===e.id&&x.fmt===fmt)?.content})).filter(x=>x.rule)},null,2)
+}
+const nodeURI=n=>n.url
+function fieldCopy(label){return '<div class=copyline><small>仅复制当前输入的内容</small><button type=button class=link data-click="copyValue(this.form.elements.url.value)">复制'+label+copyMark+'</button></div>'}
+let copySeq=0
+async function copyValue(text){
+ const seq=++copySeq,d=$('dialog'),inside=d.open,form=d.querySelector('form')
+ if(!text)return
+ try{await navigator.clipboard.writeText(text);note('复制内容')
+ if(seq!==copySeq)return
+ if(!inside||!d.open||form!==d.querySelector('form'))return toast('✓ 已复制到剪贴板')
+ const msg=$('#copyNote')||$('#err');msg.textContent='✓ 已复制到剪贴板';msg.style.color='var(--v)'
+ if($('#copy'))$('#copy').textContent='✓ 已复制'
+ $('#manual')?.remove()
+ }catch{
+ if(seq!==copySeq)return
+ if(!inside)modal('手动复制','<p>浏览器未允许写入剪贴板。请长按或使用快捷键复制。</p>')
+ else if(!d.open||form!==d.querySelector('form'))return
+ $('#manual')?.remove();let box=document.createElement('textarea');box.id='manual';box.readOnly=true;box.value=text
+ const hint=$('#copyNote')||$('#err');hint.textContent='请长按选择复制，或按 ⌘C / Ctrl+C';hint.after(box);box.focus();box.select()
+ }}
+function resultFor(s,changed){return ()=>s.enabled?share(subs.indexOf(s),changed?'订阅已更新':'订阅已生成'):toast('已保存，订阅已停用')}
+function share(i,title='导出订阅'){let s=subs[i];if(!s.enabled)return toast('订阅已停用')
+ const items=nodes.filter(n=>matches(s,n))
+ if(!items.length)return toast('没有可导出的节点')
+ modal(title,'<div id=summary><b>'+esc(s.name)+'</b><p>'+items.length+' 个节点 · '+esc(s.rule)+'</p></div>'+select('导出格式','fmt',formats,s.fmt)+'<p id=attached></p><div class=notice id=desc></div><p role=status id=copyNote></p><div class="row resultActions"><button type=button class=primary id=copy>复制内容</button><button type=button id=dl>下载文件</button></div><div class=spread><button type=button class=link id=manage>订阅管理 →</button><button type=button id=done>完成</button></div>')
+ const f=$('dialog select');f.onchange=()=>{copySeq++;showAttached(s,f.value);$('#manual')?.remove();$('#copy').textContent='复制内容';$('#copyNote').textContent='';$('#desc').textContent=(nodeOnly(f.value)?'导出实际节点列表。':'导出 SubLite 规则方案 JSON，不能直接作为客户端原生配置。')+' 文件含节点凭证，请妥善保管。'};f.onchange()
+ $('#copy').onclick=()=>copyValue(output(s,f.value))
+ $('#dl').onclick=()=>download('SubLite.'+(nodeOnly(f.value)?'txt':'json'),output(s,f.value))
+ $('#done').onclick=()=>$('dialog').close()
+ $('#manage').onclick=()=>{$('dialog').close();go(3)}
+}
+formats.push('Shadowrocket','Stash')
+const baseRaw='https://raw.githubusercontent.com/',bm='blackmatrix7/ios_rule_script',nativeFmt=['Mihomo / Clash','Surge','Quantumult X','Loon','Shadowrocket'],nativeDirs=['Clash','Surge','QuantumultX','Loon','Shadowrocket']
+let library=nativeFmt.map((fmt,i)=>({id:'apple'+i,name:'Apple 服务',fmt,repo:bm,content:baseRaw+bm+'/master/rule/'+nativeDirs[i]+'/Apple/Apple.'+(i?'list':'yaml'),kind:i?'LIST':'YAML · classical',policy:'直连'}))
+library.push({id:'lan',name:'局域网直连',fmt:formats[1],repo:'ACL4SSR/ACL4SSR',content:baseRaw+'ACL4SSR/ACL4SSR/master/Clash/LocalAreaNetwork.list',kind:'LIST · 需转换',policy:'直连'},{id:'direct',name:'直连域名',fmt:formats[1],repo:'Loyalsoldier/clash-rules',content:baseRaw+'Loyalsoldier/clash-rules/release/direct.txt',kind:'YAML · domain',policy:'直连'},{id:'cn',name:'中国大陆域名',fmt:'sing-box',repo:'SagerNet/sing-geosite',content:baseRaw+'SagerNet/sing-geosite/rule-set/geosite-cn.srs',kind:'SRS · 二进制',policy:'直连'})
+for(let n of ['Netflix','YouTube','Telegram','OpenAI','GitHub','Spotify','Disney','Microsoft'])library.push({id:'bm-'+n,name:n,fmt:formats[1],repo:bm,content:baseRaw+bm+'/master/rule/Clash/'+n+'/'+n+'.yaml',kind:'YAML · classical',policy:'代理'})
+const samples=[['AI 服务','openai.com chatgpt.com claude.ai'],['ChatGPT','chatgpt.com'],['影音流媒体','netflix.com youtube.com spotify.com'],['YouTube 视频','youtube.com googlevideo.com'],['社交通信','telegram.org t.me discord.com'],['开发工具','github.com githubusercontent.com npmjs.org'],['国内网站','baidu.com bilibili.com jd.com'],['Apple 常用域名','apple.com icloud.com']]
+for(let fmt of formats.filter(f=>!['Base64','URI'].includes(f)))samples.forEach(([name,d],i)=>{
+let a=d.split(' '),q=fmt==='Quantumult X',yaml=['Stash',formats[1]].includes(fmt)
+let content=fmt==='sing-box'?JSON.stringify({version:1,rules:[{domain_suffix:a}]},null,2):(yaml?'payload:\n':'')+a.map(v=>(yaml?'  - ':'')+(q?'HOST-SUFFIX,':'DOMAIN-SUFFIX,')+v+(q?',PROXY':'')).join('\n')
+library.push({id:'local-'+fmt+'-'+i,name,fmt,content,kind:'内置规则 · '+a.length+' 个域名',policy:i>=6?'直连':'代理'})})
+const presetCount=library.length,targets=formats.filter(f=>!['URI','Base64'].includes(f)),nodeOnly=f=>!targets.includes(f)
+let ruleFilter='Mihomo / Clash'
+const tips={'Mihomo / Clash':'YAML payload 或规则列表，需区分 domain、ipcidr、classical。','sing-box':'导入 JSON 源规则集，或使用远程 SRS 地址。','Shadowrocket':'使用 Shadowrocket 专用列表，纯节点地址需另配分流。','Stash':'单独导入 Stash 规则，Clash 规则需检查兼容性。','Surge':'使用 Surge RULE-SET 列表。','Loon':'使用 Loon 专用规则列表。','Quantumult X':'使用 Quantumult X 分流列表，留意原有策略名。'}
+function rulePage(){return '<section class=card><div class="spread wrap"><h3>外部规则库</h3>'+'<div class="row wrap">'+btn('配置分流','sub(undefined,ruleFilter)')+btn('导入规则','importRule()','primary',13)+'</div>'+'</div><p>预置 GitHub 地址，不自动请求。创建或修改订阅时可分配节点、拖动排序和检查冲突。</p><div class=tools>'+['全部',...formats].map((f,i)=>btn(esc(f),'switchRule('+i+')',f===ruleFilter?'chosen':'')).join('')+'</div><div class=notice>'+esc(tips[ruleFilter]||(ruleFilter==='全部'?'预置为分类规则，并非完整配置。请核对上游内容和授权后再使用。':'仅包含节点。请按实际使用的客户端单独导入分流规则。'))+'</div></section><div class=rulegrid>'+library.map((x,i)=>ruleFilter!=='全部'&&ruleFilter!==x.fmt?'':'<section class=card><span class=badge>'+esc(x.fmt)+'</span><h3>'+esc(x.name)+'</h3><small>'+esc(x.kind)+' · '+esc(x.policy)+'</small>'+(i<presetCount&&!x.repo?'<small>SubLite · 内置域名</small>':i<presetCount?'<a target=_blank rel="noopener noreferrer" href="https://github.com/'+x.repo+'">'+x.repo+' ↗</a>':'<small>手动导入 · 本地保存至刷新前</small>')+'<div class=row>'+btn('查看','viewRule('+i+')','mini')+btn(x.content.startsWith('https://')?'复制地址':'复制内容','copyValue(library['+i+'].content)','link')+(i>=presetCount?btn('编辑','importRule('+i+')','link'):'')+'</div></section>').join('')+'</div><h3 style="margin:18px 0">本地配置模板</h3>'}
+function switchRule(i){ruleFilter=['全部',...formats][i];render()}
+function viewRule(i){let x=library[i];modal('规则详情','<div class=rulecard><h3>'+esc(x.name)+'</h3><p>'+esc(x.fmt)+' · '+esc(x.kind)+'</p><pre>'+esc(x.content)+'</pre><button type=button class=primary data-click="copyValue(library['+i+'].content)">点击复制</button></div>')}
+function importRule(i){let x=library[i]||{};modal('导入外部分流规则',field('规则名称','name',x.name)+select('目标客户端','fmt',targets,x.fmt||ruleFilter)+select('默认策略','policy',['直连','代理','拒绝'],x.policy)+'<p id=hint></p><label>选择文本文件 · 最大 2 MB</label><input id=file type=file accept=".txt,.list,.yaml,.yml,.json,.conf,.rules" data-change="upload(\'#file\')"><label>HTTPS 规则直链或粘贴规则正文</label><textarea required id=raw name=content placeholder="粘贴规则文件内容或 HTTPS 地址">'+esc(x.content||'')+'</textarea><p>只保存规则文本或地址，不执行、不抓取。请勿导入带有密码的完整配置。</p>',v=>{
+ let t=v.content.trim(),url=/^https:\/\//i.test(t)
+ if(!v.name.trim()||!t||new Blob([t]).size>2000000||t.includes(String.fromCharCode(0)))throw Error('请填写名称和有效文本，最大 2 MB')
+ if(url){let u=new URL(t);if(u.username||u.password||/\s/.test(t)||u.protocol!=='https:')throw Error('请输入单个不含账号密码的 HTTPS 地址');t=u.href}
+ else if(/^[a-z]+:\/\//i.test(t)||/^(?:\s*\[(?:script|rewrite|mitm)\]|\s*(?:script|proxies|outbounds|proxy-providers)\s*[:=])/im.test(t))throw Error('仅接受 HTTPS 规则地址或纯分流内容')
+ else if(v.fmt==='sing-box'){let j=JSON.parse(t);if(!Array.isArray(j.rules)||!j.rules.length||j.outbounds)throw Error('需要含 rules 数组的源规则集')}
+ else if(!/^(?:\s*(?:payload:|rules:|-\s+|(?:DOMAIN|HOST|IP|GEO|PROCESS|USER-AGENT|URL-REGEX|FINAL|MATCH)[^,]*,))/im.test(t))throw Error('未识别规则行，请检查目标格式')
+ if(x.id&&v.fmt!==x.fmt&&subs.some(s=>s.external?.some(e=>e.id===x.id)))throw Error('已有订阅引用此规则，请新建另一种格式')
+ if(!x.id){x.id=crypto.randomUUID();library.push(x)}
+ Object.assign(x,v,{content:t,kind:url?'HTTPS · 未校验':'文本 · '+t.split('\n').length+' 行'});ruleFilter=v.fmt
+ },'保存到规则库');let f=$('dialog form').elements.fmt;f.onchange=()=>$('#hint').textContent=tips[f.value];f.onchange()}
+let readRoutes
+function atoms(x){
+ if(x.content.startsWith('https://'))return ['URL:'+x.content]
+ let out=[]
+ if(x.fmt==='sing-box'){try{for(let rule of JSON.parse(x.content).rules)for(let k of ['domain','domain_suffix','ip_cidr'])for(let v of [rule[k]||[]].flat())out.push([k.toUpperCase().replace('_','-'),v].join(','))}catch{}}
+ else out=x.content.split(/\r?\n/).map(l=>l.trim().replace(/^-\s*/,'')).filter(l=>l&&!l.startsWith('#')&&!l.startsWith(';')&&!l.endsWith(':'))
+ return out.map(l=>{let [t,v='']=l.split(',').map(z=>z.trim());t=t.toUpperCase().replace(/^HOST/,'DOMAIN');return ['FINAL','MATCH'].includes(t)?'FINAL':t+','+v.toLowerCase().replace(/^\./,'')})
+}
+function conflicts(entries){
+ let seen=new Map(),suffix=new Map(),domains=new Map(),issues=new Set(),remote=0,final=0,partial=false
+ entries.forEach(({x,target},i)=>{
+ const pos=i+1,keys=atoms(x)
+ if(x.content.startsWith('https://'))remote++
+ if(!keys.length)partial=true
+ function report(prev,why){if(prev&&prev.pos!==pos&&issues.size<10)issues.add('#'+prev.pos+' → #'+pos+' '+why+(prev.target===target?' · 同一去向':' · 去向不同'))}
+ if(final)issues.add('#'+final+' 为兜底，后面的规则不会命中')
+ for(let key of keys){
+ let prev=seen.get(key);if(prev){report(prev,'重复匹配');continue}
+ let item={pos,target};seen.set(key,item)
+ if(key==='FINAL'){final=final||pos;continue}
+ if(key.startsWith('URL:'))continue
+ let [t,d]=key.split(',')
+ if(!['DOMAIN','DOMAIN-SUFFIX'].includes(t)||!d||d.length>253){partial=true;continue}
+ let seg=d.split('.')
+ for(let j=0;j<seg.length;j++){let parent=seg.slice(j).join('.');report(suffix.get(parent),'前项覆盖后项');if(!domains.has(parent))domains.set(parent,item)}
+ if(t==='DOMAIN-SUFFIX'){report(domains.get(d),'域名范围交叠，具体项优先');suffix.set(d,item)}
+ }
+ })
+ return {issues:[...issues],remote,partial}
+}
+function rulePicker(s,items){
+ const form=$('dialog form'),f=form.elements.fmt,box=$('#ruleBox'),src=form.elements.src
+ let draft=(s.external||[]).map(e=>({x:library.find(x=>x.id===e.id),target:e.target||e.policy})).filter(e=>e.x),drag=null
+ const list=()=>draft.filter(e=>e.x.fmt===f.value)
+ function choices(){
+ let pool=items||nodes.filter(n=>n.ok!==false&&(src.value==='全部'||n.src===src.value))
+ let opts=new Map(['直连','代理','拒绝'].map(k=>[k,k]))
+ let groups=new Map()
+ for(let n of pool){for(let g of ['来源 · '+n.src,'协议 · '+kind(n),...regions.filter(r=>n.name.includes(r.split(' ')[1])).map(r=>'地区 · '+r)])groups.set(g,(groups.get(g)||0)+1)}
+ for(let [g,num] of groups)opts.set('g:'+g,'组 / '+g+' ('+num+')')
+ for(let a of subs.filter(a=>a.ids&&a!==s)){let num=pool.filter(n=>a.ids.includes(n.uid)).length;if(num)opts.set('c:'+a.id,'组合 / '+a.name+' ('+num+')')}
+ for(let n of pool)opts.set('n:'+n.uid,'节点 / '+n.name+' · '+n.src+' · '+kind(n))
+ return opts
+ }
+ readRoutes=()=>{let opts=choices();return list().map(({x,target})=>{if(!opts.has(target))throw Error('请重新选择「'+x.name+'」的节点或节点组');return {id:x.id,target,policy:opts.get(target)}})}
+ function inspect(){
+ let rows=list(),{issues,remote,partial}=conflicts(rows)
+ $('#audit').innerHTML=rows.length?'<b class="'+(issues.length?'warn':'green')+'">'+(issues.length?'发现 '+issues.length+' 项潜在冲突':'已检查可见内容，未发现冲突')+'</b>'+issues.map(x=>'<p>'+esc(x)+'</p>').join('')+(remote?'<p>'+remote+' 个远程规则仅比较地址，未检查正文。</p>':'')+(partial?'<p>部分语法仅检查完全重复，未判断覆盖。</p>':''):'<small>先添加规则，再按从上到下的顺序匹配。</small>'
+ }
+ function move(a,b){let rows=list();if(!rows[a]||!rows[b]||a===b)return;let at=draft.indexOf(rows[b]);draft.splice(draft.indexOf(rows[a]),1);draft.splice(at,0,rows[a]);draw()}
+ function draw(){
+ if(nodeOnly(f.value)){box.innerHTML='<p>纯节点格式不包含规则。请选择目标客户端。</p>';return}
+ let rows=list(),opts=choices(),available=library.filter(x=>x.fmt===f.value&&!rows.some(e=>e.x===x))
+ box.innerHTML='<div class="row"><select aria-label="添加分流规则" id=addRoute><option value="">＋ 选择规则添加</option>'+available.map(x=>'<option value="'+library.indexOf(x)+'">'+esc(x.name)+' · '+esc(x.repo||x.kind)+'</option>').join('')+'</select></div><p>拖动 ⠿ 或点击箭头排序。优先匹配上方规则，节点仅限本订阅。</p><div id=routes></div><div id=audit role=status></div>'
+ $('#addRoute').onchange=e=>{if(e.target.value==='')return;let x=library[+e.target.value];draft.push({x,target:x.policy});draw()}
+ let wrap=$('#routes')
+ rows.forEach(({x,target},i)=>{
+ let line=document.createElement('div');line.className='route';line.dataset.index=i
+ line.innerHTML='<div class=spread><div class=row><span class=grip draggable=true>⠿</span><b>'+ (i+1)+'. '+esc(x.name)+'</b></div><div class=row><button type=button aria-label="上移" '+(!i?'disabled':'')+'>↑</button><button type=button aria-label="下移" '+(i===rows.length-1?'disabled':'')+'>↓</button><button type=button aria-label="移除规则">×</button></div></div><select aria-label="规则去向">'+(!opts.has(target)?'<option selected disabled>目标不可用，请重新选择</option>':'')+[...opts].map(([v,t])=>'<option value="'+esc(v)+'" '+(v===target?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select>'
+ let [up,down,del]=line.querySelectorAll('button')
+ up.onclick=()=>move(i,i-1);down.onclick=()=>move(i,i+1);del.onclick=()=>{draft=draft.filter(e=>e.x!==x);draw()}
+ line.querySelector('select').onchange=e=>{rows[i].target=e.target.value;inspect()}
+ let grip=line.querySelector('.grip')
+ grip.ondragstart=e=>{drag=i;e.dataTransfer.setData('text/plain',String(i))}
+ grip.ondragend=()=>{drag=null;wrap.querySelectorAll('.over').forEach(el=>el.classList.remove('over'))}
+ line.ondragover=e=>{if(drag!==null){e.preventDefault();line.classList.add('over')}}
+ line.ondragleave=()=>line.classList.remove('over')
+ line.ondrop=e=>{e.preventDefault();if(drag!==null)move(drag,i);drag=null;line.classList.remove('over')}
+ grip.ontouchstart=()=>{drag=i}
+ grip.ontouchmove=e=>{e.preventDefault();let t=e.touches[0],dest=document.elementFromPoint(t.clientX,t.clientY)?.closest('.route');wrap.querySelectorAll('.over').forEach(el=>el.classList.remove('over'));dest?.classList.add('over')}
+ grip.ontouchend=e=>{let dest=wrap.querySelector('.over');if(dest)move(i,+dest.dataset.index);dest?.classList.remove('over');drag=null}
+ wrap.append(line)
+ })
+ inspect()
+ }
+ f.onchange=draw;if(src)src.onchange=draw;draw()
+}
+function attachRules(v){v.external=readRoutes();if(nodeOnly(v.fmt))v.rule='仅节点'}
+function showAttached(s,fmt){let a=(s.external||[]).map(e=>[library.find(x=>x.id===e.id),e.policy]).filter(([x])=>x&&x.fmt===fmt)
+$('#attached').textContent=nodeOnly(fmt)?'仅节点 · 分流规则需在客户端另配':a.length?'外部分流 · '+a.map(([x,p],i)=>(i+1)+'. '+x.name+' → '+p).join('、'):s.external?.length?'当前格式未绑定对应规则，原有规则不会跨格式套用。':'未选择外部规则'}
+let pat='',rep='',order='地区优先',templates=['国内直连 · 海外代理 · AI 服务 · 流媒体','所有流量交给代理策略组','只输出节点列表']
+function preview(){let a=nodes.map(n=>({name:n.name,src:n.src}));if(opts[2])a=a.filter(n=>!n.name.includes('广告'));if(opts[3])a=a.filter(n=>!/(流量|过期)/.test(n.name));if(opts[7])a.sort((a,b)=>order==='编号优先'?a.name.slice(-2).localeCompare(b.name.slice(-2)):a.name.localeCompare(b.name,'zh'));$('#preview').textContent=a.map(({name:x,src},i)=>{let r=regions.find(r=>x.includes(r.split(' ')[1]))||'';let y=opts[1]?x.replace(/ \d+$/,' · '+String(i+1).padStart(2,'0')):x;if(opts[6]&&pat)y=y.replaceAll(pat,rep);return (opts[4]&&r?'['+r.split(' ')[1]+'] ':'')+(opts[0]&&r&&!y.startsWith(r.split(' ')[0])?r.split(' ')[0]+' ':'')+y+(opts[8]?'   / '+src:'')}).join('\n\n')||'暂无节点，请先导入。'}
+function editRule(i){modal('规则模板',field('模板名称','name',rules[i])+area('规则内容','text',templates[i])+'<button type=button class=link data-click="copyValue(this.form.elements.text.value)">复制规则内容</button>',v=>{subs.forEach(s=>{if(s.rule===rules[i])s.rule=v.name});rules[i]=v.name;templates[i]=v.text})}
+function backup(){note('下载备份');download('SubLite.json',JSON.stringify({sources,nodes,subs,opts,rules,templates,pat,rep,order,period,at,custom:library.slice(presetCount)},null,2))}
+function restore(){modal('恢复备份','<p>恢复此版本的 JSON 备份，将覆盖本页数据。</p><input type=file id=file accept=".json" data-change="upload(\'#file\')"><textarea id=raw name=raw readonly></textarea>',v=>{let b=JSON.parse(v.raw);validateBackup(b);if(!['sources','nodes','subs','opts','rules','templates'].every(k=>Array.isArray(b[k]))||b.opts.length!==9||[...b.sources,...b.nodes,...b.subs].some(x=>typeof x.name!=='string')||b.nodes.some(x=>typeof x.type!=='string'))throw Error('备份格式不正确');if(b.nodes.some(n=>typeof n.url!=='string'||typeof n.src!=='string'||typeof n.uid!=='string'||![true,false,null].includes(n.ok))||new Set(b.nodes.map(n=>n.uid)).size!==b.nodes.length||b.subs.some(s=>s.ids&&!Array.isArray(s.ids)))throw Error('请使用本版备份');let custom=b.custom||[];if(!Array.isArray(custom)||custom.some(x=>!x||!targets.includes(x.fmt)||typeof x.id!=='string'||typeof x.content!=='string'||typeof x.name!=='string')||b.subs.some(s=>s.external&&(!Array.isArray(s.external)||s.external.some(e=>!e||typeof e.id!=='string'))))throw Error('规则备份格式不正确');library=library.slice(0,presetCount).concat(custom);({sources,nodes,subs,opts,rules,templates,pat,rep,order,period='每天',at='04:00'}=b);dedup()},'确认恢复')}
+function render(){ensureIDs();let actions=[btn('导入节点','importNodes()','',13)+btn('添加机场','source()','primary',10),btn('添加机场','source()','primary',10),btn('导入节点','importNodes()','primary',13),btn('新建订阅','sub()','primary',10),'',btn('新建模板','editRule(rules.length)','primary',10),'',''];let html='<div class="spread intro"><div><h1>'+pages[page]+'</h1><p>'+['本页数据仅保留至刷新，离开前请下载备份。','独立配置每个机场的订阅地址与刷新频率','统一管理自建、机场和手动导入的节点','为不同使用者分配独立的订阅地址','调整处理方式，查看当前节点名称预览','管理分流策略和自定义配置模板','仅由管理员手动上传和下载','管理登录方式和工作空间偏好'][page]+'</p></div><div class=row>'+actions[page]+'</div></div>'
+let card=x=>'<div class=card>'+x+'</div>'
+if(!page)html+=(nodes.length?quickCard():card('<h3>从导入第一个节点开始</h3><p>支持粘贴节点链接、导入 TXT 列表或恢复备份。导入后即可组合与导出。</p><div class="row wrap">'+btn('恢复备份','restore()','link')+btn('登录与操作记录','historyPanel()','link')+'</div>'))+home()
+if(page===1)html+=schedule()+card(airports())
+if(page===2&&!nodes.length)html+=card('<h3>暂无节点</h3><p>导入链接后，这里会显示协议分组与选择工具。</p>');if(page===2&&nodes.length)html+=card('<div class="spread wrap"><b>快捷订阅格式</b><select id=fastfmt aria-label="快捷客户端">'+formats.map(f=>'<option '+(preferred===f?'selected':'')+'>'+esc(f)+'</option>').join('')+'</select></div><p id=fastnote></p>')+'<details><summary>可选工具 · 客户端检测</summary>'+controls()+'</details>'+card(nodeTools()+'<div class=row style="margin-bottom:18px"><input id=search placeholder="搜索节点名称、来源或协议" data-input="nodeTable()"><select id=filter data-change="nodeTable()">'+['全部',...new Set(nodes.map(n=>n.src))].map(s=>'<option>'+esc(s)+'</option>').join('')+'</select></div><div id=pick class="pickbar spread wrap"></div><div id=rows></div>')
+if(page===3&&!subs.length)html+=card('<h3>暂无订阅</h3><p>从已导入的节点创建组合。</p>'+btn('前往节点管理','go(2)','link'));if(page===3&&subs.length)html+=card(table('订阅名称 节点来源 配置模板 格式 状态 操作',subs.map((s,i)=>[esc(s.name),esc(s.src)+' · '+nodes.filter(n=>matches(s,n)).length,esc(s.rule),esc(s.fmt),tag(s.enabled),(s.enabled?btn('导出','share('+i+')','link'):'')+btn('修改','modify('+i+')','link')+btn('删除','removeItem(3,'+i+')','plain')])))
+if(page===4)html+='<div class="grid charts">'+card('<h3>处理选项</h3>'+features.map((x,i)=>'<div class="spread item">'+x+'<input type=checkbox class=switch data-change="opts['+i+']=this.checked;preview()" '+(opts[i]?'checked':'')+'></div>').join(''))+card('<h3>转换预览</h3><p>显示当前导入节点的名称处理效果</p><pre id=preview></pre><label>替换规则（文本匹配）</label><div class=row><input id=pat><span>→</span><input id=rep></div>'+select('排序方式','order',['地区优先','编号优先'],order))+'</div>'
+if(page===5)html+=rulePage()+card(rules.map((r,i)=>'<div class="spread item"><div><b>'+esc(r)+'</b><p>'+esc(templates[i])+'</p></div>'+btn('编辑','editRule('+i+')')+'</div>').join(''))
+if(page===6)html+=card('<h3>手动备份</h3><div class=notice>备份为明文 JSON，包含节点凭证。仅保存在可信设备，切勿提交到仓库。</div><div class="row wrap">'+btn('下载完整备份','backup()','primary',14)+btn('上传恢复','restore()','',13)+btn('导出节点清单','exportList(1)')+btn('导出机场地址','exportList(0)')+'</div>')
+if(page===7)html+=card('<div class="spread wrap"><h3>安全与审计</h3>'+btn('登录与操作记录','historyPanel()','link')+'</div><p>Access 登录审计与本页操作分开显示</p>')+controls()+schedule()+card('<div class="spread item"><div><b>管理员身份</b><p>CF 使用 Access · VPS 使用独立密码</p></div><small>单管理员</small></div><div class="spread item">代码仓库<small>GitHub / hotcompute/SubLite · 私有</small></div><div class="spread item">深色模式'+btn('切换',"document.body.classList.toggle('dark')",'',8)+'</div><div class=notice>刷新后清空本页数据。服务端登录记录独立保存。</div>')
+$('article').innerHTML=html;if($('#fastnote'))$('#fastnote').textContent=quickText();if(page===2&&nodes.length)nodeTable();if(page===4){$('#pat').value=pat;$('#rep').value=rep;$('#pat').oninput=e=>{pat=e.target.value;preview()};$('#rep').oninput=e=>{rep=e.target.value;preview()};$('article select').onchange=e=>{order=e.target.value;preview()};preview()}}
+function exportList(i){if(!(i?nodes:sources).length)return toast('暂无可导出的数据');note('导出清单');download('SubLite.txt',(i?nodes.map(n=>n.url||n.name):sources.map(s=>s.url)).join('\n'))}
+
+let preferred='URI'
+const events=[]
+function note(action,status='完成'){events.unshift({time:new Date().toISOString(),action,status});events.splice(100)}
+note('打开面板','本页')
+function historyPanel(){
+ modal('登录与操作记录','<h3 style="margin-top:18px">登录审计</h3><p>VPS 显示本机登录结果，Cloudflare 显示抵达应用的已验证访问。Access 拦截记录在其控制台查看。</p><div id=visits class=notice>正在检查登录记录。</div><h3>本页操作</h3><div class=notice>以下只记录本页最近 100 次操作，刷新后清空。无账号、地址、节点内容或令牌。</div>'+btn('导出操作记录','auditDownload()','mini',14)+events.map(e=>'<div class="spread item"><div><b>'+esc(e.action)+'</b><p>'+esc(new Date(e.time).toLocaleString())+'</p></div><small>'+esc(e.status)+'</small></div>').join(''))
+ loadVisits()
+}
+function auditDownload(){download('SubLite-session.json',JSON.stringify(events,null,2))}
+function quickCard(){return '<section class="card easy"><div class="spread wrap"><div><h3>快速订阅</h3><p>选取未标记失效的节点（含待检测），排除停用机场。检测默认关闭。</p></div><div class="row wrap"><select aria-label="快捷客户端" id=fastfmt>'+formats.map(f=>'<option '+(preferred===f?'selected':'')+'>'+esc(f)+'</option>').join('')+'</select>'+btn('一键生成','quick()','primary',3)+'</div></div><p id=fastnote></p><div class="row wrap">'+btn('自己选节点','go(2)','link')+btn('高级配置','advanced()','link')+btn('登录与操作记录','historyPanel()','link')+'</div></section>'}
+function quickText(){return nodeOnly(preferred)?'此格式只含节点，不附加分流。':'内置国内域名直连 · AI、影音、社交与开发走代理 · 其余走代理'}
+function advanced(){sub(undefined,preferred)}
+function defaults(fmt){
+ return nodeOnly(fmt)?[]:[6,7,0,2,4,5].map(i=>library.find(x=>x.id==='local-'+fmt+'-'+i)).filter(Boolean).map(x=>({id:x.id,target:x.policy,policy:x.policy}))
+}
+function quick(){
+ const fromPool=page===2
+ if(fromPool&&!chosen.size)return toast('请先选中节点，或点「选中本组」')
+ let items=nodes.filter(n=>(fromPool?chosen.has(n.uid)&&n.ok!==false:n.ok!==false)&&!sources.some(s=>s.name===n.src&&!s.enabled))
+ if(!items.length)return toast('暂无符合条件的节点')
+ let fmt=preferred,ids=items.map(n=>n.uid),ext=defaults(fmt)
+ let existing=subs.find(s=>s.quick&&s.enabled&&s.fmt===fmt&&JSON.stringify(s.ids)===JSON.stringify(ids)&&JSON.stringify(s.external)===JSON.stringify(ext))
+ if(existing){note('复用已有订阅');return share(subs.indexOf(existing),'已找到相同订阅')}
+ let s={id:crypto.randomUUID(),ids,name:'快速订阅 '+(subs.filter(s=>s.quick).length+1),src:'手选组合',rule:nodeOnly(fmt)?'仅节点':'智能分流',external:ext,fmt,enabled:true,quick:true}
+ subs.unshift(s);note('一键生成订阅');if(!page)render();share(0,'订阅已生成')
+}
+function validateBackup(b){
+ const bad=()=>{throw Error('备份字段或数量不符合要求，已取消恢复')}
+ const text=(v,max=1024)=>typeof v==='string'&&v.length<=max
+ if(!b||!['sources','nodes','subs','rules','templates','opts'].every(k=>Array.isArray(b[k]))||b.nodes.length>5000||b.subs.length>300||b.sources.length>200||b.rules.length>300||b.rules.length!==b.templates.length||!b.opts.every(v=>typeof v==='boolean'))bad()
+ if(!b.rules.every(v=>text(v))||!b.templates.every(v=>text(v,200000))||![b.pat,b.rep,b.order].every(v=>text(v,200)))bad()
+ for(let s of b.sources){if(!s||!text(s.name)||!text(s.url,8192)||!text(s.cycle)||typeof s.enabled!=='boolean'||![s.total,s.used].every(v=>v===undefined||Number.isFinite(v)&&v>=0))bad()}
+ for(let n of b.nodes){if(!n||!text(n.name)||!text(n.src)||!text(n.type,64)||!text(n.uid,80)||!text(n.url,16000)||!n.url.trim()||n.ms!=null&&!Number.isFinite(n.ms))bad()}
+ for(let s of b.subs){if(!s||!text(s.name)||!text(s.id,80)||!formats.includes(s.fmt)||typeof s.enabled!=='boolean'||!text(s.src)||!text(s.rule)||s.ids&&(!Array.isArray(s.ids)||!s.ids.every(id=>text(id,80)))||s.external&&(!Array.isArray(s.external)||s.external.length>100||s.external.some(e=>!e||!text(e.id)||!text(e.policy)||e.target!=null&&!text(e.target))))bad()}
+ if(b.custom&&(!Array.isArray(b.custom)||b.custom.length>300||b.custom.some(x=>!x||!text(x.id)||!text(x.name)||!text(x.content,2000000)||!text(x.kind)||!['直连','代理','拒绝'].includes(x.policy))))bad()
+}
+document.addEventListener('click',e=>{
+ const el=e.target.closest('[data-click]');if(!el)return
+ const op=el.dataset.click
+ if(el.closest('form'))e.preventDefault()
+ if(op==="$('aside').classList.toggle('open')")return $('aside').classList.toggle('open')
+ if(op==="document.body.classList.toggle('dark')")return document.body.classList.toggle('dark')
+ if(op==="$('dialog').close()"||op==="this.closest('dialog').close()")return $('dialog').close()
+ if(op==='sub(undefined,ruleFilter)')return sub(undefined,ruleFilter)
+ if(op==='editRule(rules.length)')return editRule(rules.length)
+ if(op==='copyValue(this.form.elements.text.value)')return copyValue(el.form.elements.text.value)
+ if(op==='copyValue(this.form.elements.url.value)')return copyValue(el.form.elements.url.value)
+ let m=op.match(/^mode='(live|new|down)';render\(\)$/)
+ if(m){mode=m[1];return render()}
+ m=op.match(/^copyValue\((?:nodeURI\(|addr\()?(sources|nodes|subs|library)\[(\d+)\](?:\.url|\.content|\))?\)$/)
+ if(m){const i=+m[2];return copyValue(m[1]==='nodes'?nodeURI(nodes[i]):m[1]==='subs'?output(subs[i]):m[1]==='sources'?sources[i].url:library[i].content)}
+ m=op.match(/^([a-zA-Z]+)\((\d+)?(?:,(\d+))?\)$/)
+ const commands={go,logs,source,plan,probe,pickAll,clearPick,compose,cancelEdit,changeGroup,editNode,removeItem,sub,importRule,switchRule,viewRule,importNodes,share,modify,editRule,backup,restore,exportList,quick,advanced,historyPanel,auditDownload}
+ if(m&&Object.hasOwn(commands,m[1]))commands[m[1]](...m.slice(2).filter(x=>x!==undefined).map(Number))
+})
+document.addEventListener('change',e=>{
+ const el=e.target,op=el.dataset.change
+ if(el.id==='fastfmt'){preferred=el.value;if($('#fastnote'))$('#fastnote').textContent=quickText()}
+ if(!op)return
+ if(op==='days=+this.value;render()'){days=+el.value;render()}
+ else if(op==='nodeTable()')nodeTable()
+ else if(op==='toggleProbe(this.checked)')toggleProbe(el.checked)
+ else if(op==="upload('#file')")upload('#file')
+ else if(op.startsWith('opts[')){opts[+op.match(/\d+/)[0]]=el.checked;preview()}
+ else if(op.startsWith('pickOne('))pickOne(+op.match(/\d+/)[0],el.checked)
+})
+document.addEventListener('input',e=>{if(e.target.dataset.input==='nodeTable()')nodeTable()})
+async function loadVisits(){
+ const box=$('#visits')
+ if(location.protocol!=='https:'||!box)return
+ box.textContent='正在读取管理端访问记录…'
+ try{
+ const res=await fetch('/api/audit',{headers:{'X-SubLite-UI':'1'},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(5000)})
+ if(!res.ok)throw Error()
+ if(res.headers.get('X-SubLite-Platform')==='vps'){
+ const exit=document.createElement('button');exit.type='button';exit.textContent='退出登录';exit.onclick=async()=>{let r=await fetch('/logout',{method:'POST',redirect:'manual'});if(r.type==='opaqueredirect'||r.ok)location.replace('/')};box.before(exit)}
+ const rows=await res.json()
+ if(!Array.isArray(rows))throw Error()
+ box.textContent='服务端访问记录 · '+rows.length+' 条'
+ for(let r of rows.slice(0,50)){let p=document.createElement('p');p.textContent=new Date(r.observed*1000).toLocaleString()+' · '+(r.outcome==='allowed'?'允许':'拒绝');box.append(p)}
+ }catch{box.textContent='未能读取记录，请检查登录状态与服务端配置。'}
+}
+
+document.addEventListener('click',e=>{if(!e.target.closest('aside,#menu'))$('aside').classList.remove('open')});go(0)
+</script></html>

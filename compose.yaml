@@ -1,0 +1,36 @@
+name: sublite
+services:
+  panel:
+    image: node:24-bookworm-slim
+    restart: unless-stopped
+    command: ["node","/app/server.mjs"]
+    user: "1000:1000"
+    environment:
+      PANEL_HOST: ${PANEL_HOST:?required}
+      ADMIN_HASH: ${ADMIN_HASH:?required}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ./server.mjs:/app/server.mjs:ro
+      - ./SubLite.html:/app/SubLite.html:ro
+      - ./data:/data
+    networks: [internal]
+  web:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      PANEL_HOST: ${PANEL_HOST:?required}
+    ports: ["80:80","443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certs:/data
+      - config:/config
+    networks: [default,internal]
+    depends_on: [panel]
+networks:
+  internal:
+    internal: true
+volumes:
+  certs:
+  config:

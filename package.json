@@ -1,0 +1,10 @@
+{
+  "name": "sublite",
+  "version": "0.8.0",
+  "private": true,
+  "type": "module",
+  "engines": {"node": ">=24"},
+  "scripts": {"test":"node --test server.test.mjs","cf":"node deploy.mjs"},
+  "dependencies": {"jose":"^6.1.0"},
+  "devDependencies": {"wrangler":"^4.50.0"}
+}
