@@ -35,10 +35,38 @@
 
 | 类别 | 默认策略 |
 | --- | --- |
-| ChatGPT、Claude、Gemini、Copilot、其他海外 AI | 分组跟随 Proxy |
+| ChatGPT、Claude、Gemini、Copilot、其他海外 AI | 分组跟随 「节点选择」 |
 | Netflix、Disney+ / Hulu、YouTube、Prime Video、Max、Spotify、TikTok、Twitch | 每组可单独选择线路 |
-| Telegram、社交、开发、Google、游戏 | 分组跟随 Proxy |
+| Telegram、社交、开发、Google、游戏 | 分组跟随 「节点选择」 |
 | Apple、国内影音、国内常用网站 | 直连 |
-| 其他流量 | Proxy |
+| 其他流量 | 「节点选择」 |
 
-例如在客户端将 ChatGPT 切换到一个节点，将 Netflix 切换到另一个节点，其余保持 Proxy 即可。Gemini 等细分域名优先于通用 Google 规则。规则只覆盖所列常用域名，无法识别全部共享 CDN 或纯 IP 连接，也不保证地区可用性。URI 和 Base64 保持纯节点输出。
+例如在客户端将 ChatGPT 切换到一个节点，将 Netflix 切换到另一个节点，其余保持「节点选择」 即可。Gemini 等细分域名优先于通用 Google 规则。规则只覆盖所列常用域名，无法识别全部共享 CDN 或纯 IP 连接，也不保证地区可用性。URI 和 Base64 保持纯节点输出。
+
+## 客户端选线
+
+在「节点选择」中可以切换「自动选择」「手动选择」，也能直接指定单个节点。服务分组默认跟随「节点选择」。比如只想让奈飞固定走新加坡，在「奈飞」里直接选该节点即可。
+
+- 旧链接无需重建。客户端刷新原订阅即可获得新分组。旧策略名变更后，部分客户端需要重新选择出口。
+- 自动选择按延迟测试结果切换，配置间隔为 600 秒，容差为 80 毫秒。客户端可能按需、延迟或在启动时执行。测试网址由客户端或配置决定。延迟低不代表带宽高或能解锁某一服务。
+- 在「订阅管理」点「关闭自动测速」并更新客户端订阅，即可移除测速组。仅切换到手动选择时，客户端仍可能在后台测试。面板内的手动检测是独立功能。
+- 自动测速会消耗客户端及节点流量。默认使用客户端原生功能，不安排 Worker 逐个探测节点。URI 和 Base64 无法携带策略组。
+
+## 节点编辑
+
+「节点管理 → 编辑」可改名、修改服务器和端口、凭据及协议参数，支持增删键值对。修改整条链接后点「解析链接并替换表单」。输入已解码的值，如路径 /live?a=b，保存时自动编码。特殊字符只编码一次，原始加号保留为加号。切勿分享含凭据的截图。
+
+本地名称会写回 URI 片段、VMess 的 ps 或 SSR 的 remarks。机场更新时，按原始连接参数匹配并保留修改；上游更换凭据或服务器后可能成为新节点，需重新核对组合。编辑时显示每种格式的转换结果，遇到无法转换的字段，优先使用原始链接。格式检查不代表已连接服务器。
+
+### 兼容范围
+
+- 常见 VLESS、VMess、Trojan、Shadowsocks、Hysteria 2、TUIC、AnyTLS、HTTP(S) 和 SOCKS 链接按目标适配。各客户端对传输、插件和 TLS 的支持有差异。VMess 支持 Base64 JSON 和常见 URI，SS 支持 SIP002 和旧版整体编码。
+- SSR、Hysteria 1 和 WireGuard 链接仅做基础拆解及原始链接输出。非标准分享方言、嵌套扩展、复杂插件或部分传输可能不兼容。未知查询参数在原始链接中保留，不强行映射到其他协议。原生导出跳过不兼容节点并显示部分原因。无兼容节点时停止生成。
+- 纯节点导出保留来源配置，包括其中可能存在的跳过证书验证选项。原生转换拒绝主动关闭证书校验。请只导入可信来源。
+- Shadowrocket 使用兼容配置语法，需在实际客户端核对，尤其是策略组、认证和传输。客户端版本变化可能影响行为。
+
+### 协议与配置参考
+
+分享格式参考 [Xray 的 VLESS 与 VMess 提案](https://github.com/XTLS/Xray-core/discussions/716)、[v2rayN 的 VMess JSON](https://github.com/2dust/v2rayN/wiki/Description-of-VMess-share-link)、[Shadowsocks SIP002](https://shadowsocks.org/doc/sip002.html) 和 [Hysteria 2 URI](https://v2.hysteria.network/docs/developers/URI-Scheme/)。
+
+策略组与节点参考 [Mihomo](https://wiki.metacubex.one/en/config/proxy-groups/url-test/)、[Stash](https://stash.wiki/en/proxy-protocols/proxy-groups)、[sing-box](https://sing-box.sagernet.org/en/docs/configuration/outbound/urltest/)、[Surge](https://manual.nssurge.com/policy-groups/url-test.html)、[Loon 策略组](https://nsloon.app/docs/Policy/policygroup/)、[Loon 节点](https://nsloon.app/en/docs/Node/) 和 [Quantumult X 示例](https://github.com/crossutility/Quantumult-X/blob/master/sample.conf)。
