@@ -1,30 +1,42 @@
 # SubLite
 
-单管理员中文订阅工作台，兼容手机。全新打开时，机场、节点、订阅和操作历史均不预填。内置分流规则独立于用户数据。
+个人订阅管理面板。手机或电脑打开浏览器，导入机场地址或节点，勾选线路，生成客户端订阅。首次启动为空，默认不发起测速。
 
-### 选择部署方式
+[下载源码 ZIP](https://github.com/hotcompute/SubLite/archive/refs/heads/main.zip) · [使用指南](https://github.com/hotcompute/SubLite/blob/main/USAGE.md) · [免费额度测算](https://github.com/hotcompute/SubLite/blob/main/QUOTA.md) · [反馈问题](https://github.com/hotcompute/SubLite/issues)
 
-| 入口 | 身份验证与访问记录 | 启动 |
-|---|---|---|
-| [Cloudflare 部署](Cloudflare.md) | Cloudflare Access + D1 | 配置 Access 与 D1 后执行 `npm run cf` |
-| [VPS 部署](VPS.md) | 随机密码 + SQLite | 上传项目后执行 `sudo bash install.sh panel.example.com` |
+## 选择部署方式
 
-两种方式共享 SubLite.html，独立部署，不同步数据。无需把 GitHub 令牌写入脚本。
+| 功能 | [Cloudflare 部署](https://github.com/hotcompute/SubLite/blob/main/Cloudflare.md) | [VPS 部署](https://github.com/hotcompute/SubLite/blob/main/VPS.md) |
+| --- | --- | --- |
+| 登录 | Access 单邮箱 + Worker 校验 | 随机密码 + HTTPS |
+| 工作区 | D1 加密存储，自动保存 | 浏览器临时数据，手动备份 |
+| 订阅 | 私密链接、定时拉取、格式转换 | 本地处理和文件导出 |
+| 适合 | 多设备同步 | 只在本机处理节点 |
 
-### 使用
+### 推荐使用 Cloudflare
 
-1. 从首页导入 URI 文本，每行一个节点，或恢复本机备份。空行被忽略，重复链接按去除备注后的内容去重。
-2. 在节点管理勾选条目，或从首页一键组合。待检测不代表可用，关闭的机场不会参与快捷组合。
-3. 导出 URI 文本或 Base64。其他客户端选项目前只导出 SubLite 分流方案 JSON，不能直接当作原生配置。规则可排序，并指定节点或组。
-4. 离开前使用「备份恢复」下载 JSON。节点和配置仅在本页内存中，刷新会清空。明文文件包含凭证，严禁提交到 Git 或上传给他人。
+准备一个由 Cloudflare 托管的域名，安装 [Node.js 24 LTS](https://nodejs.org/en/download)。下载 ZIP 并解压，在包含 setup.mjs 的目录打开终端执行
 
-### 当前边界
+```sh
+node setup.mjs
+```
 
-机场地址与更新计划只登记，不会后台拉取。没有订阅 URL 托管、客户端原生转换和逐节点探测。可选手动测速只测当前浏览器到 Cloudflare 的 HTTPS 请求。登录与访问审计需部署后生效。请先在隔离环境验证身份控制。
+按提示登录并创建一个 [Access 自托管应用](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/)。脚本完成安装、构建、测试、数据库初始化、密钥生成、域名绑定和定时任务配置。[逐步操作说明](https://github.com/hotcompute/SubLite/blob/main/Cloudflare.md)
 
-### 开发
+### VPS 本地处理模式
 
-- VPS 使用 server.mjs、compose.yaml、Caddyfile 和 install.sh。
-- Cloudflare 使用 worker.mjs、deploy.mjs、schema.sql 和 package.json。
-- 使用 Node.js 24 执行 `node --test server.test.mjs`。修改页面脚本后须重算 CSP 哈希。
-- 只提交源码。不要提交 .env、wrangler.json、数据库、私有备份、日志或生成的 public 目录。
+在独立 Debian 或 Ubuntu 主机上，将域名指向服务器，在解压目录执行
+
+```sh
+sudo bash install.sh
+```
+
+## 第一次使用
+
+1. 在「机场管理」添加可信来源，或在「节点管理」导入节点。
+2. 勾选需要的节点，点击「一键生成」。在云端复制完整链接到客户端。
+3. 需要分流时打开「规则管理」，选择与目标客户端匹配的规则，调整顺序和出口，再检查导出结果。
+
+## 维护
+
+使用 Node.js 24 及 npm，运行 `npm ci --ignore-scripts` 后执行 `npm test`。提交前检查差异。禁止提交真实配置、备份、密钥和访问日志。反馈时使用 example.com 和虚构的节点信息。

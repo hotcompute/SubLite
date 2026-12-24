@@ -1,0 +1,20 @@
+import {rollup} from '@rollup/wasm-node'
+import {nodeResolve} from '@rollup/plugin-node-resolve'
+import {readFileSync,writeFileSync,mkdirSync} from 'node:fs'
+import {createHash} from 'node:crypto'
+
+const source=readFileSync('SubLite.html','utf8').replaceAll('\r\n','\n')
+const script=source.split('<script>')[1]?.split('</script>')[0]
+if(!script) throw Error('Missing panel script')
+const hash=createHash('sha256').update(script).digest('base64')
+const html=source.replace(/script-src 'sha256-[^']+'/,"script-src 'sha256-"+hash+"'")
+if(!html.includes("script-src 'sha256-"+hash+"'"))throw Error('Missing script policy')
+if(html!==source)writeFileSync('SubLite.html',html)
+mkdirSync('public',{recursive:true})
+const bundle=await rollup({input:'worker.mjs',plugins:[{
+ name:'embed-panel',
+ resolveId(id){if(id==='virtual:panel')return id},
+ load(id){if(id==='virtual:panel')return 'export default '+JSON.stringify(html)}
+},nodeResolve({browser:true})]})
+await bundle.write({file:'public/bundle.mjs',format:'es'})
+await bundle.close()

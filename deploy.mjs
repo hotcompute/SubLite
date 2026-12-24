@@ -1,31 +1,52 @@
-import {execFileSync} from 'node:child_process'
-import {existsSync,writeFileSync,readFileSync,mkdirSync,copyFileSync} from 'node:fs'
+import {existsSync,writeFileSync,readFileSync} from 'node:fs'
 import {createInterface} from 'node:readline/promises'
-const cli=(...args)=>execFileSync('wrangler',args,{stdio:'inherit'})
+import {authorize,client,config,publish} from './release.mjs'
+
+const cf=client(authorize())
 const prompt=createInterface({input:process.stdin,output:process.stdout})
-const ask=async(label,re)=>{
- const answer=(await prompt.question(label+'：')).trim()
- if(!re.test(answer))throw Error('输入格式无效，请重新执行 npm run cf')
+const ask=async(label,re,def='')=>{
+ const answer=(await prompt.question(label+(def?' ['+def+']':'')+'：')).trim()||def
+ if(!re.test(answer))throw Error('输入无效，已停止。')
  return answer
 }
 try{
- mkdirSync('public',{recursive:true})
- copyFileSync('SubLite.html','public/SubLite.html')
- if(!existsSync('wrangler.json')){
-  const host=await ask('已由 Access 保护的面板域名',/^(?:[a-z0-9-]+\.)+[a-z]{2,63}$/)
-  const team=await ask('Access 团队名前缀',/^[a-z0-9-]+$/)
-  const aud=await ask('Access 应用 AUD',/^[a-zA-Z0-9_-]{20,256}$/)
-  const email=await ask('唯一管理员邮箱',/^[^\s@]+@[^\s@]+\.[^\s@]+$/)
-  const id=await ask('sublite-audit 数据库 UUID',/^[0-9a-fA-F-]{36}$/)
-  const config={name:'sublite-panel',main:'worker.mjs',compatibility_date:'2025-11-01',workers_dev:false,preview_urls:false,
-   routes:[{pattern:host,custom_domain:true}],
-   assets:{directory:'./public',binding:'ASSETS',run_worker_first:true,html_handling:'none'},
-   vars:{PANEL_HOST:host,ACCESS_TEAM:team,ACCESS_AUD:aud,ADMIN_EMAIL:email},
-   d1_databases:[{binding:'DB',database_name:'sublite-audit',database_id:id}],triggers:{crons:['15 3 * * *']}}
-  writeFileSync('wrangler.json',JSON.stringify(config,null,2),{mode:0o600,flag:'wx'})
+ const saved=existsSync('wrangler.json')?JSON.parse(readFileSync('wrangler.json','utf8')):null
+ let account=saved?.account_id||process.env.CLOUDFLARE_ACCOUNT_ID
+ if(!account){
+ const accounts=await cf('/accounts')
+ if(accounts.length===1)account=accounts[0].id
+ else{accounts.forEach((a,i)=>console.log(i+1,a.name));account=accounts[Number(await ask('选择账号序号',/^\d+$/))-1]?.id}
  }
- const cfg=JSON.parse(readFileSync('wrangler.json','utf8'))
- console.log('管理域名',cfg.vars.PANEL_HOST)
- cli('d1','execute','sublite-audit','--remote','--file=schema.sql','--yes')
- cli('deploy')
+ if(!/^[a-f0-9]{32}$/.test(account||''))throw Error('未选中 Cloudflare 账号')
+ const base='/accounts/'+account
+ const existing=(await cf(base+'/workers/scripts')).find(s=>s.id==='sublite-panel')
+ let vars=saved?.vars,id=saved?.d1_databases?.[0]?.database_id
+ if(existing&&!saved){
+ const bindings=(await cf(base+'/workers/scripts/sublite-panel/settings')).bindings
+ if(!bindings.some(x=>x.name==='DATA_KEY')||!bindings.some(x=>x.name==='SUB_HOST'))throw Error('已存在同名 Worker，停止覆盖。')
+ vars=Object.fromEntries(bindings.filter(x=>x.type==='plain_text').map(x=>[x.name,x.text]))
+ id=bindings.find(x=>x.name==='DB')?.id
+ }
+ if(!existing&&saved)throw Error('找不到原 Worker，无法安全重建原密钥。请先检查账号。')
+ const domainPattern=/^(?:[a-z0-9-]+\.)+[a-z]{2,63}$/
+ const zone=saved?.routes?.[0]?.zone_name||vars?.PANEL_HOST.split('.').slice(1).join('.')||await ask('Cloudflare 托管的根域名',domainPattern)
+ const zones=await cf('/zones?name='+encodeURIComponent(zone))
+ const z=zones.find(z=>z.name===zone&&z.account.id===account&&z.status==='active')
+ if(!z)throw Error('域名未激活或账号不符')
+ const host=vars?.PANEL_HOST||'panel.'+zone,sub=vars?.SUB_HOST||'sub.'+zone
+ if(!host.endsWith('.'+zone)||!sub.endsWith('.'+zone)||host===sub)throw Error('域名配置错误')
+ console.log('账号',account,'管理域名',host,'订阅域名',sub)
+ if(!vars)console.log('先在 https://dash.cloudflare.com/'+account+'/one/access-controls/apps 添加自托管应用，保护 '+host+' 的所有路径，仅允许本人邮箱。')
+ const team=vars?.ACCESS_TEAM||await ask('Access 团队名前缀',/^[a-z0-9-]+$/)
+ const aud=vars?.ACCESS_AUD||await ask('Access 应用 AUD',/^[0-9a-f]{64}$/i)
+ const email=vars?.ADMIN_EMAIL||await ask('管理员邮箱',/^[^\s@]+@[^\s@]+\.[^\s@]+$/)
+ if(!saved||!process.argv.includes('--yes'))await ask(existing?'输入 UPDATE 更新现有 SubLite 并保留密钥':'确认已配置 Access 且两个域名未占用，输入 CREATE 创建服务',existing?/^UPDATE$/:/^CREATE$/)
+ const dbs=await cf(base+'/d1/database?name=sublite-audit')
+ const db=dbs.find(x=>x.name==='sublite-audit')
+ if(existing&&(!db||db.uuid!==id))throw Error('原数据库与绑定不匹配')
+ if(!existing&&db)throw Error('同名数据库已存在，拒绝覆盖。')
+ if(!db)id=(await cf(base+'/d1/database','POST',{name:'sublite-audit'})).uuid
+ const cfg=config({account,zone,host,sub,team,aud,email,id})
+ await publish(cf,cfg,z.id,!!existing)
+ writeFileSync('wrangler.json',JSON.stringify(cfg,null,2),{mode:0o600})
 }finally{prompt.close()}

@@ -49,6 +49,7 @@ export const server=createServer(async(req,res)=>{
   const id=randomBytes(32).toString('hex');sessions.set(id,{until:now()+28800});setCookie(id,28800);return home()
  }
  if(req.method!=='GET')return send(405)
+ if(path==='/api/state'&&auth){res.setHeader('X-SubLite-Platform','vps');return send(404)}
  if(path==='/api/audit'){
   res.setHeader('X-SubLite-Platform','vps')
   if(!auth||req.headers['x-sublite-ui']!=='1'||req.headers['sec-fetch-site']!=='same-origin')return send(403)

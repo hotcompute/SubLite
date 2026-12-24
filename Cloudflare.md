@@ -1,43 +1,39 @@
-# Cloudflare 部署
+# Cloudflare 安装与升级
 
-首次打开没有节点、机场或订阅。刷新前请备份，D1 仅保存管理端访问记录。当前不提供托管订阅 URL。本方式不需要 VPS、KV 或 Docker。
+[返回项目](https://github.com/hotcompute/SubLite) · [免费额度](https://github.com/hotcompute/SubLite/blob/main/QUOTA.md) · [首次使用](https://github.com/hotcompute/SubLite/blob/main/USAGE.md)
 
 ## 1. 准备
 
-在自己的电脑上解压私有代码，进入含 package.json 的项目根目录。安装 Node.js 24 和 npm。需要已托管在 Cloudflare 的域名以及 Workers、D1 和 Zero Trust 管理权限。选择一个未被占用的子域名，例如 panel.example.com。不要覆盖现有 DNS 记录。项目使用固定 Worker 名 sublite-panel、数据库名 sublite-audit，如果同名资源属于其他项目请停止。
+- 在 [Cloudflare 控制台](https://dash.cloudflare.com/) 确认根域名状态为 Active。检查 DNS 和 Workers 自定义域，确保 panel 和 sub 两个子域名空闲。已有记录请先停下，避免影响原服务。
+- 在 [Zero Trust](https://one.dash.cloudflare.com/) 初始化团队，选择 Free，记下团队域名前缀。例如团队域名为 team-name.cloudflareaccess.com 时填 team-name。确认已启用[邮箱一次性验证码](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/)。
+- 安装 [Node.js 24 和 npm](https://nodejs.org/en/download)，[下载并解压项目](https://github.com/hotcompute/SubLite/archive/refs/heads/main.zip)。在含 package.json 的目录打开终端。
 
-## 2. 先保护管理域名
+## 2. 启动安装向导
 
-1. 在 Cloudflare Zero Trust 的身份验证设置中启用 One-time PIN 邮件验证码。
-2. 进入 Access → Applications，添加 Self-hosted 应用。主机填面板完整域名，不限定路径，覆盖整个域名及 /api/audit。
-3. 创建 Allow 策略，Include 选择 Emails，只填写自己的管理员邮箱。不使用 Everyone 或 Bypass。保存并复制应用的 Audience 标签 AUD。
-4. 找到组织的团队域名，例如 myteam.cloudflareaccess.com。后续只需输入 myteam。确保浏览器不会拦截验证邮件。
-
-参考 [Access 邮件验证](https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/) 和 [验证 Access JWT](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/)。
-
-## 3. 首次部署
-
-在项目根目录逐行运行。登录时在浏览器选择正确账号，确认 Wrangler 输出的账号。不要发送登录凭证给他人。
-
-```bash
-npm install
-npx wrangler login
-npx wrangler whoami
-npx wrangler d1 create sublite-audit
-npm run cf
+```sh
+node setup.mjs
 ```
 
-若已为本项目创建过数据库，跳过 create，用 `npx wrangler d1 list` 找到原 UUID。部署工具按顺序询问域名、团队名前缀、AUD、管理员邮箱、D1 UUID。自动写入本机 wrangler.json、初始化远程表并部署 Worker，绑定自定义域名。它不会创建 Access 策略。部署工具将 SubLite.html 复制到专用 public 目录。该目录仅用于发布，切勿放入其他文件。关闭 workers.dev 和预览地址，所有静态请求先经过 Worker。
+浏览器授权 Wrangler，按提示选择账号并输入根域名，例如 example.com。授权可能覆盖账号下其他 Worker 和数据库，只在可信电脑上运行。不要把 API Token 发给任何人。
 
-## 4. 验证
+## 3. 配置一次 Access
 
-用未登录的隐私窗口访问 https://panel.example.com/ 。应首先看到 Access 登录。输入允许的邮箱和验证码后进入面板。打开「登录与操作记录」查看服务端记录。若未授权就能看到面板，立即停用域名绑定并检查 Access、路由和静态资源设置。
+打开向导给出的地址，按[官方步骤](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/)进入 Access controls → Applications → Add an application → Self-hosted。
 
-- 403 通常需核对域名、团队、AUD、邮箱和 Access 策略。不要关闭鉴权来排错。
-- 503 核对 D1 绑定和表结构，或静态资源文件是否存在。
-- 真实登录成功与失败以 [Access authentication logs](https://developers.cloudflare.com/cloudflare-one/insights/logs/dashboard-logs/access-authentication-logs/) 为准。上游拒绝不会到达 Worker。D1 仅记录验签后的应用访问，按用户标识和签发秒去重。记录不含原始令牌或邮箱。每日 UTC 03:15 清理超过 30 天的记录，Access 自身留存策略独立。
-- 退出可访问管理域名的 /cdn-cgi/access/logout 。检查隐私窗口再次访问是否要求认证。
+| 项目 | 填写内容 |
+| --- | --- |
+| 应用名 | SubLite Panel |
+| Public hostname | panel.example.com，替换根域名，路径留空 |
+| Policy | Allow → Include → Emails，仅填自己的完整邮箱 |
+| 登录方式 | One-time PIN，建议会话 24 小时 |
 
-## 5. 更新和回滚
+保存后在应用详情复制 [Application Audience (AUD)](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/)。不要对 sub 子域名或整个根域名套用此策略，否则客户端会收到登录页。
 
-保留本机 wrangler.json，更新项目后重新执行 npm install 和 npm run cf。表初始化为幂等操作。配置变更时编辑本地 wrangler.json 后再部署。不要将它、.wrangler 或部署密钥提交到 GitHub。回滚时在 Workers 控制台选择前一部署版本，并确认 D1 表兼容。停用时先解绑管理域名，确认无法访问后再撤销 Access 应用。不要误删审计数据库。
+回终端输入团队前缀、AUD 和同一邮箱。复核账号和域名后输入 CREATE。脚本创建 sublite-panel、sublite-audit 和 DATA_KEY，关闭 workers.dev 与预览入口。无需手改配置或执行 SQL。
+
+## 4. 验收和更新
+
+- 打开终端输出的管理地址。无痕窗口应先看到 Access 登录页。登录后导入自己的节点，用客户端验证生成的完整链接。订阅域名首页返回 404 属正常现象。
+- 结束临时授权可执行 `npx wrangler logout`。保管本地生成的 wrangler.json，其中含部署信息。DATA_KEY 仅在 Worker Secret 中，丢失后不能从数据库还原明文。定期从面板下载备份并加密保存。
+- 升级前备份，下载最新版到新目录，执行相同命令，选中原账号，确认原域名并输入 UPDATE。不要删除原 Worker 或重建密钥。安装中断后若提示同名数据库，先核对资源归属和备份，脚本会停止覆盖。
+- 访问 403 时核对团队前缀、AUD、邮箱和策略。更新超时或出现 CPU 超限时先减少节点、规则和单轮刷新量，查看 [Workers 控制台](https://dash.cloudflare.com/?to=/:account/workers-and-pages)。定时任务变更可能需要[数分钟传播](https://developers.cloudflare.com/workers/configuration/cron-triggers/)。
