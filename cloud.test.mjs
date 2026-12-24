@@ -531,3 +531,224 @@ test("region policy keeps its scope after turning off probes", () => {
     else assert.equal(parse(off).rules[0], "DOMAIN,example.org,HK02");
   }
 });
+
+import {
+  isSubscriptionURL,
+  sourceURL,
+  importMessage,
+  validate,
+} from "./state.mjs";
+const hyNode = {
+  name: "香港 A",
+  type: "hysteria2",
+  server: "a.example.org",
+  port: 443,
+  password: "p:+@#",
+  ports: "3000-3020,4000",
+  "hop-interval": 20,
+  sni: "example.org",
+  alpn: ["h3"],
+};
+const vlNode = {
+  name: "东京 B",
+  type: "vless",
+  server: "b.example.org",
+  port: 443,
+  uuid: crypto.randomUUID(),
+  network: "tcp",
+  flow: "xtls-rprx-vision",
+  tls: true,
+  servername: "example.org",
+  "packet-encoding": "xudp",
+  "client-fingerprint": "chrome",
+  "reality-opts": {
+    "public-key": "A".repeat(43),
+    "short-id": "0000000000000001",
+    "support-x25519mlkem768": true,
+  },
+};
+const airport = () => ({
+  url: "https://feed.example.org:18443/profile",
+  name: "source",
+  enabled: true,
+  cycle: "跟随全局",
+  ua: "自动识别",
+});
+test("HTTPS custom port, Mihomo profile, same-origin HTTP provider, all three native round trips", async () => {
+  const { env, state, sub } = setup(),
+    a = airport();
+  state.sources = [a];
+  const paths = [];
+  const feed = async (u, init) => {
+    assert.equal(init.redirect, "error");
+    assert.equal(u.origin, "https://feed.example.org:18443");
+    paths.push(u.pathname);
+    return new Response(
+      u.pathname === "/profile"
+        ? "proxy-providers:\n  main:\n    type: http\n    url: /feed\n    path: ./provider.yaml\nproxy-groups: []"
+        : "proxies: " + JSON.stringify([hyNode, vlNode]),
+    );
+  };
+  await pull(state, a, env, feed);
+  validate(state);
+  assert.deepEqual(paths, ["/profile", "/feed"]);
+  assert.deepEqual(
+    state.nodes.map((n) => n.type),
+    ["HYSTERIA2", "VLESS"],
+  );
+  assert.equal(a.skipped, 0);
+  const ids = state.nodes.map((n) => n.uid);
+  await pull(state, a, env, feed);
+  assert.deepEqual(
+    state.nodes.map((n) => n.uid),
+    ids,
+  );
+  for (const f of ["Mihomo / Clash", "sing-box", "Xray"]) {
+    const r = format(state, sub, f);
+    assert.equal(r.skipped, 0);
+    if (f === "Mihomo / Clash")
+      assert.equal(
+        parse(r.body).proxies[1]["reality-opts"]["support-x25519mlkem768"],
+        true,
+      );
+    else assert.ok(r.warnings.length);
+    const imported = parseFeed(r.body, "source");
+    assert.equal(imported.nodes.length, 2);
+    assert.equal(imported.skipped, 0);
+    const [hy, vl] = imported.nodes.map((n) => parseNode(n.url));
+    assert.equal(hy.password, hyNode.password);
+    assert.match(Object.fromEntries(hy.params).ports || hy.port, /3000-3020/);
+    assert.equal(
+      Object.fromEntries(vl.params).sid,
+      vlNode["reality-opts"]["short-id"],
+    );
+    assert.equal(vl.user, vlNode.uuid);
+  }
+});
+test("provider constraints, malformed responses and partial failures preserve existing nodes", async () => {
+  const { env, state } = setup(),
+    a = airport(),
+    prev = structuredClone(state.nodes);
+  for (const ref of [
+    "https://foreign.example.org/feed",
+    "https://feed.example.org/feed",
+    "http://feed.example.org:18443/feed",
+    "/profile",
+    "https://127.0.0.1/feed",
+  ]) {
+    let hits = 0;
+    await assert.rejects(
+      pull(state, a, env, async () => {
+        hits++;
+        return new Response(
+          JSON.stringify({
+            "proxy-providers": { x: { type: "http", url: ref } },
+          }),
+        );
+      }),
+    );
+    assert.equal(hits, 1);
+  }
+  for (const content of [
+    "",
+    "<html>sign in</html>",
+    "proxies: [",
+    "trojan://x@a.example:443\nbad node",
+    "proxy-providers: {x: {type: http, url: /nested}}",
+  ]) {
+    await assert.rejects(
+      pull(state, a, env, async () => new Response(content)),
+    );
+    assert.deepEqual(state.nodes, prev);
+  }
+  assert.throws(() => sourceURL("https://feed.example.org:18443/rule"));
+  assert.throws(() => sourceURL("https://feed.example.org:22/profile", true));
+  assert.ok(isSubscriptionURL(a.url));
+  assert.ok(!isSubscriptionURL("https://user:pwd@a.example.org:443"));
+  assert.doesNotMatch(importMessage(new Error("private payload")), /private/);
+});
+test("YAML lists, inline providers, JSON arrays, Base64 and URI separators do not split HY2 ranges", () => {
+  const nodes = [hyNode, vlNode],
+    urls = ["hy2://abc@example.org:443,5000-5020?hopInterval=30#HK 1", raw];
+  for (const text of [
+    "\ufeff" + nodes.map((p) => "- " + JSON.stringify(p)).join("\n"),
+    JSON.stringify({
+      "proxy-providers": { test: { type: "inline", payload: nodes } },
+    }),
+    JSON.stringify({ data: { nodes } }),
+    JSON.stringify(urls),
+    b64(bytes(JSON.stringify(nodes))),
+    b64(bytes(urls.join("\r\n")))
+      .replace(/=/g, "")
+      .replaceAll("+", "-")
+      .replaceAll("/", "_"),
+    ...["\n", " ", "; ", ",", "\t", "，"].map((d) => urls.join(d)),
+  ]) {
+    const result = parseFeed(text, "source");
+    assert.equal(result.nodes.length, 2);
+    assert.equal(result.skipped, 0);
+  }
+  const v = {
+    v: 2,
+    type: "none",
+    add: "example.org",
+    id: vlNode.uuid,
+    port: "443",
+    ps: "VM",
+  };
+  assert.equal(parseFeed(JSON.stringify(v), "test").nodes[0].type, "VMESS");
+  assert.throws(
+    () =>
+      parseFeed(
+        "proxy-providers: {a: {type: http, url: https://example.org/sub}}",
+        "test",
+      ),
+    /provider/,
+  );
+});
+test("Xray vnext users, servers, sing-box selector exclusions and inbound isolation", () => {
+  const users = [{ id: crypto.randomUUID() }, { id: crypto.randomUUID() }];
+  const x = {
+    inbounds: [
+      {
+        protocol: "trojan",
+        settings: { address: "localhost", port: 443, password: "local" },
+      },
+    ],
+    outbounds: [
+      {
+        protocol: "vless",
+        settings: { vnext: [{ address: "example.org", port: 443, users }] },
+        streamSettings: {
+          network: "ws",
+          security: "tls",
+          tlsSettings: { serverName: "example.org" },
+          wsSettings: {
+            path: "/a?ed=2",
+            headers: { Host: "origin.example.org" },
+          },
+        },
+      },
+      {
+        protocol: "trojan",
+        settings: {
+          servers: [{ address: "a.example.org", port: 443, password: "p#1" }],
+        },
+      },
+      { protocol: "freedom" },
+      { type: "selector", tag: "select", outbounds: ["abc", "def"] },
+    ],
+  };
+  const r = parseFeed(JSON.stringify(x), "test");
+  assert.equal(r.nodes.length, 3);
+  assert.equal(r.skipped, 0);
+  assert.deepEqual(
+    r.nodes.slice(0, 2).map((n) => parseNode(n.url).user),
+    users.map((u) => u.id),
+  );
+  assert.equal(
+    Object.fromEntries(parseNode(r.nodes[0].url).params).path,
+    "/a?ed=2",
+  );
+  assert.equal(parseNode(r.nodes[2].url).password, "p#1");
+});

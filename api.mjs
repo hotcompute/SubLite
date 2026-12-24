@@ -1,3 +1,4 @@
+import { importMessage } from "./state.mjs";
 import {
   load,
   save,
@@ -118,7 +119,8 @@ export async function api(req, env) {
       for (const a of selected) {
         try {
           await pull(state, a, env);
-        } catch {
+        } catch (error) {
+          a.failure = importMessage(error);
           a.failed = true;
           a.lastTry = Date.now();
           failed++;
@@ -176,7 +178,8 @@ export async function scheduledUpdate(env, now) {
     dirty = true;
     try {
       await pull(state, a, env);
-    } catch {
+    } catch (error) {
+      a.failure = importMessage(error);
       a.failed = true;
       a.lastTry = now;
     }

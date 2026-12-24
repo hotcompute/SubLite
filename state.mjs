@@ -109,7 +109,7 @@ export function validate(s) {
         (n) => n == null || (Number.isFinite(n) && n >= 0),
       ),
     );
-    sourceURL(a.url);
+    sourceURL(a.url, true);
   }
   for (const n of s.nodes)
     check(
@@ -206,13 +206,13 @@ export async function limited(r, max) {
   }
   return parts.join("") + decoder.decode();
 }
-export function sourceURL(s) {
+export function sourceURL(s, customPort = false) {
   const u = new URL(s);
   check(
     u.protocol === "https:" &&
       !u.username &&
       !u.password &&
-      !u.port &&
+      (!u.port || (customPort && +u.port >= 1024 && +u.port <= 65535)) &&
       !u.hash &&
       /^(?:[a-z0-9-]+\.)+[a-z]{2,63}$/.test(u.hostname) &&
       !/(^|\.)(localhost|internal|local|lan|home|invalid|test|onion|arpa|nip\.io|sslip\.io)$/.test(
@@ -226,11 +226,26 @@ const validURI = (s) =>
     s,
   );
 function fromProxy(p) {
+  p = { ...p };
+  if (p.tls === "true") p.tls = true;
+  if (["false", "0"].includes(p["skip-cert-verify"]))
+    delete p["skip-cert-verify"];
+  if (typeof p.server === "string")
+    p.server = p.server.replace(/^\[([a-f\d:.]+)\]$/i, "$1");
+  if (p.network === "raw") p.network = "tcp";
+  if (p.type === "hy2") p.type = "hysteria2";
+  if (p.type === "socks") p.type = "socks5";
+  if (p.type === "hysteria2" && p.ports && typeof p.ports === "number")
+    p.ports = String(p.ports);
+  if (p.type === "hysteria2" && p.port && p.ports && /^[0-9]+$/.test(p.port))
+    check(+p.port > 0 && +p.port <= 65535);
+
   const scheme = { shadowsocks: "ss", socks: "socks5" }[p.type] || p.type,
     host = p.server,
     ranges =
-      p.ports || p.server_ports?.map((x) => x.replace(":", "-")).join(","),
-    port = ranges || +(p.port || p.server_port);
+      p.ports ||
+      p.server_ports?.map((x) => String(x).replace(":", "-")).join(","),
+    port = ranges ? p.port || ranges : +(p.port || p.server_port);
   check(
     [
       "ss",
@@ -262,7 +277,6 @@ function fromProxy(p) {
         (scheme === "hysteria2" &&
           typeof p.fingerprint === "string" &&
           /^[a-f0-9]{64}$/i.test(p.fingerprint))) &&
-      !p["reality-opts"]?.["support-x25519mlkem768"] &&
       (!p.encryption || p.encryption === "none") &&
       ((!p.hop_interval && !p["hop-interval"]) ||
         (scheme === "hysteria2" && ranges)) &&
@@ -271,10 +285,28 @@ function fromProxy(p) {
   );
   const name = p.name || p.tag || host,
     net = p.transport?.type || p.network || "tcp";
-  check(["tcp", "udp", "ws", "grpc"].includes(net));
+  check(["tcp", "udp", "ws", "grpc", "xhttp"].includes(net));
   const q = new URLSearchParams(),
     tls = p.tls === true || p.tls?.enabled,
-    real = p["reality-opts"] || p.tls?.reality;
+    real =
+      p["reality-opts"] ||
+      (p.tls?.reality?.enabled === false ? null : p.tls?.reality);
+  if (real) check(real["public-key"] || real.public_key);
+  if (["hysteria2", "trojan", "anytls"].includes(scheme)) check(p.password);
+  if (["vless", "vmess", "tuic"].includes(scheme)) check(p.uuid);
+  check(
+    !p.tls?.certificate &&
+      !p.tls?.certificate_path &&
+      !p["ca-str"] &&
+      !p.ca &&
+      !p.tls?.ech?.enabled &&
+      !p.tls?.disable_sni,
+  );
+  if (p.tls?.utls?.enabled === false) p.tls = { ...p.tls, utls: undefined };
+  const hybrid = real?.["support-x25519mlkem768"];
+  if (hybrid != null)
+    check(["true", "false", "1", "0"].includes(String(hybrid)));
+
   const info = {
     type: net === "udp" ? "tcp" : net,
     security: real ? "reality" : tls ? "tls" : null,
@@ -283,17 +315,25 @@ function fromProxy(p) {
     sid: real?.["short-id"] || real?.short_id,
     fp: p["client-fingerprint"] || p.tls?.utls?.fingerprint,
     flow: p.flow,
+    spx: p.spx,
+    pqv: p.pqv,
+    "support-x25519mlkem768": hybrid,
+    mode: p.xhttp?.mode,
     packetEncoding: p["packet-encoding"] || p.packet_encoding,
     ...(scheme === "hysteria2"
       ? {
+          ports: ranges && p.port ? ranges : undefined,
           pinSHA256: p.fingerprint,
           hopInterval: p.hop_interval || p["hop-interval"],
           up: p.up_mbps || p.up,
           down: p.down_mbps || p.down,
         }
       : {}),
-    path: p["ws-opts"]?.path || p.transport?.path,
-    host: p["ws-opts"]?.headers?.Host || p.transport?.headers?.Host,
+    path: p.xhttp?.path || p["ws-opts"]?.path || p.transport?.path,
+    host:
+      p.xhttp?.host ||
+      p["ws-opts"]?.headers?.Host ||
+      p.transport?.headers?.Host,
     serviceName:
       p["grpc-opts"]?.["grpc-service-name"] || p.transport?.service_name,
     obfs: p.obfs?.type || p.obfs,
@@ -393,52 +433,163 @@ function fromProxy(p) {
     encodeURIComponent(name)
   );
 }
-export function parseFeed(rawText, src) {
-  let body = rawText.trim();
-  check(body && body.length <= 1000000);
-  if (/^[\w+/=\s-]+$/.test(body) && !body.includes("://"))
-    body = decode(body.replace(/\s/g, "")).trim();
-  let lines = [],
-    skipped = 0,
-    duplicates = 0;
-  if (/^[{[]/.test(body) || /^proxies\s*:/m.test(body)) {
-    const doc =
-      body.startsWith("{") || body.startsWith("[")
-        ? JSON.parse(body)
-        : yaml(body, {
-            schema: "failsafe",
-            maxAliasCount: 0,
-            prettyErrors: false,
-          });
-    const proxies = doc.proxies || doc.outbounds || doc;
-    check(Array.isArray(proxies) && proxies.length <= 2500);
-    for (const p of proxies) {
-      try {
-        if (p.tls === "true") p.tls = true;
-        if (p["skip-cert-verify"] === "false") delete p["skip-cert-verify"];
-        lines.push(fromProxy(p));
-      } catch {
-        skipped++;
-      }
+// Flatten Xray's current settings and older vnext/servers arrays. Never import
+// inbound listeners, balancers or routing destinations as proxy credentials.
+function xrayNodes(x, add, reject) {
+  const st = x.streamSettings || {},
+    s = x.settings || {},
+    network = st.network || st.method || "tcp";
+  check(
+    !x.proxySettings && !st.sockopt?.dialerProxy && !st.finalmask?.tcp?.length,
+  );
+  const hy = x.protocol === "hysteria" && +s.version === 2;
+  check(!st.finalmask?.udp?.length || hy);
+  const type = hy ? "hysteria2" : x.protocol;
+  const tls = st.security === "reality" ? st.realitySettings : st.tlsSettings;
+  check(
+    !tls?.allowInsecure &&
+      !tls?.pinnedPeerCertificateChainSha256 &&
+      !tls?.pinnedPeerCertificateSha256 &&
+      !tls?.certificates?.length,
+  );
+  check(!st.security || ["tls", "none", "reality"].includes(st.security));
+  if (st.security === "reality") check(tls?.publicKey || tls?.password);
+  const net = network === "raw" || hy ? "tcp" : network;
+  const ws = st.wsSettings || {};
+  const grpc = st.grpcSettings || {};
+  check(
+    !grpc.multiMode &&
+      (!st.tcpSettings?.header || st.tcpSettings.header.type === "none"),
+  );
+  const extra = {};
+  if (hy) {
+    check(st.hysteriaSettings?.auth);
+    for (const m of st.finalmask?.udp || []) {
+      const v = m.settings || {};
+      if (m.type === "udphop") {
+        check(
+          !extra.ports &&
+            v.mode?.toLowerCase() === "intervalremote" &&
+            v.remotePorts &&
+            !v.remoteIPs?.length,
+        );
+        extra.ports = String(v.remotePorts);
+        extra["hop-interval"] = v.interval;
+      } else if (m.type === "salamander") {
+        check(!extra.obfs && v.password);
+        extra.obfs = "salamander";
+        extra["obfs-password"] = v.password;
+      } else throw Error("unsupported");
     }
-  } else lines = body.split(/\r?\n/);
-  const nodes = [],
-    seen = new Set();
-  for (const l of lines) {
-    const url = l.trim();
-    if (!url || url.startsWith("#")) continue;
-    if (!validURI(url) || url.length > 16000 || /[\x00-\x1f\x7f]/.test(url)) {
-      skipped++;
+    const q = st.finalmask?.quicParams;
+    if (q) {
+      extra.up = q.brutalUp;
+      extra.down = q.brutalDown;
+    }
+  }
+  const servers = s.vnext || s.servers || [s];
+  check(Array.isArray(servers) && servers.length > 0 && servers.length <= 2500);
+  for (const a of servers) {
+    const users = a?.users || [a];
+    if (!Array.isArray(users) || !users.length) {
+      reject();
       continue;
     }
-    try {
-      const d = parseNode(url),
-        key = d.signature;
-      if (seen.has(key)) {
-        duplicates++;
-        continue;
+    for (const u of users) {
+      try {
+        const p = {
+          ...extra,
+          type,
+          server: a.address,
+          port: a.port,
+          name: x.tag || a.address,
+          uuid: u.id,
+          username: u.user,
+          password: hy ? st.hysteriaSettings.auth : (u.password ?? u.pass),
+          method: u.method,
+          flow: u.flow,
+          encryption: u.encryption,
+          cipher: type === "vmess" ? u.security : undefined,
+          alterId: u.alterId,
+          network: net,
+          tls: ["tls", "reality"].includes(st.security),
+          servername: tls?.serverName,
+          alpn: tls?.alpn,
+          "client-fingerprint": tls?.fingerprint,
+          "reality-opts":
+            st.security === "reality"
+              ? {
+                  "public-key": tls.publicKey || tls.password,
+                  "short-id": tls.shortId,
+                }
+              : undefined,
+          spx: tls?.spiderX,
+          pqv: tls?.mldsa65Verify,
+        };
+        if (net === "ws")
+          p["ws-opts"] = {
+            path: ws.path,
+            headers: { ...ws.headers, ...(ws.host ? { Host: ws.host } : {}) },
+          };
+        if (net === "grpc")
+          p["grpc-opts"] = { "grpc-service-name": grpc.serviceName };
+        if (net === "xhttp") {
+          const h = st.xhttpSettings || {};
+          check(!h.extra);
+          p.xhttp = h;
+        }
+        add(fromProxy(p));
+      } catch (e) {
+        reject(e);
       }
-      seen.add(key);
+    }
+  }
+}
+
+const separator =
+  /(?:[,;，；|]?[ \t]+|[,;，；|])(?=(?:vless|vmess|trojan|ssr?|hy2|hysteria2?|tuic|socks5?|https?|wireguard|anytls):\/\/)/i;
+const controls = new Set([
+  "direct",
+  "block",
+  "dns",
+  "selector",
+  "urltest",
+  "freedom",
+  "blackhole",
+  "loopback",
+  "bypass",
+  "reject",
+  "loadbalance",
+]);
+function feedReader(src) {
+  const nodes = [],
+    seen = new Set(),
+    providers = [],
+    issues = [];
+  let skipped = 0,
+    duplicates = 0,
+    count = 0,
+    visited = 0;
+  function reject(e) {
+    if (e?.message === "size") throw e;
+    skipped++;
+    if (issues.length < 3)
+      issues.push(
+        e?.message === "unsupported"
+          ? "不支持的传输或安全设置"
+          : "协议、地址、凭据或参数错误",
+      );
+  }
+  function add(url) {
+    check(++count <= 5000, "size");
+    try {
+      check(validURI(url) && url.length <= 16000);
+      const d = parseNode(url);
+      if (seen.has(d.signature)) {
+        duplicates++;
+        return;
+      }
+      seen.add(d.signature);
       nodes.push({
         url,
         name: d.name || src + " " + (nodes.length + 1),
@@ -447,28 +598,236 @@ export function parseFeed(rawText, src) {
         uid: crypto.randomUUID(),
         ok: null,
       });
-    } catch {
-      skipped++;
+    } catch (e) {
+      reject(e);
     }
   }
-  check(nodes.length && nodes.length <= 2500, "empty");
-  return { nodes, skipped, duplicates };
+  function visit(v, depth = 0) {
+    check(++visited <= 10000, "size");
+    check(depth <= 8, "size");
+    if (Array.isArray(v)) {
+      check(v.length <= 5000, "size");
+      for (const item of v) visit(item, depth + 1);
+      return;
+    }
+    if (typeof v === "string") {
+      read(v, depth + 1);
+      return;
+    }
+    if (!v || typeof v !== "object") {
+      reject();
+      return;
+    }
+    if (controls.has(v.protocol || v.type)) return;
+    if (v.proxies || v.outbounds || v["proxy-providers"]) {
+      const list = v.outbounds || v.proxies;
+      if (list) {
+        check(Array.isArray(list));
+        visit(list, depth + 1);
+      }
+      for (const p of Object.values(v["proxy-providers"] || {})) {
+        if (p?.type === "inline" || (!p?.url && Array.isArray(p?.payload)))
+          visit(p.payload, depth + 1);
+        else if (p?.type === "http" && typeof p.url === "string")
+          providers.push(p.url);
+        else reject();
+      }
+      return;
+    }
+    if (v.add && v.id && v.port) {
+      add("vmess://" + b64(bytes(JSON.stringify(v))));
+      return;
+    }
+    if (v.type || v.protocol) {
+      try {
+        if (v.protocol) xrayNodes(v, add, reject);
+        else add(fromProxy(v));
+      } catch (e) {
+        reject(e);
+      }
+      return;
+    }
+    if (v.method && v.server && v.server_port) {
+      visit({ ...v, type: "ss", name: v.remarks }, depth + 1);
+      return;
+    }
+    for (const k of [
+      "nodes",
+      "configs",
+      "servers",
+      "data",
+      "payload",
+      "links",
+      "uri",
+      "url",
+    ]) {
+      if (v[k] != null) {
+        visit(v[k], depth + 1);
+        return;
+      }
+    }
+    if (v["proxy-groups"]) throw Error("provider");
+    reject();
+  }
+  function read(text, depth = 0) {
+    check(depth <= 8, "size");
+    let body = text.trim();
+    check(body.length <= 1000000, "size");
+    if (!body) return;
+    if (/^<(?:!doctype|html|head|body)/i.test(body)) throw Error("html");
+    if (/^[\w+/=\s-]+$/.test(body) && !body.includes("://")) {
+      try {
+        body = decode(body.replace(/\s/g, "")).trim();
+      } catch {
+        const rows = body
+          .split(/[\r\n]+/)
+          .map((v) => v.trim())
+          .filter(Boolean);
+        if (rows.length > 1) {
+          for (const row of rows) read(row, depth + 1);
+          return;
+        }
+        reject();
+        return;
+      }
+    }
+    if (
+      /^[{[]/.test(body) ||
+      /^\s*(?:---\s*$|-\s+|(?:proxies|proxy-providers|outbounds|type|server|payload|nodes|proxy-groups)\s*:)/m.test(
+        body,
+      )
+    ) {
+      let data;
+      try {
+        data = JSON.parse(body);
+      } catch {
+        try {
+          data = yaml(body, {
+            schema: "failsafe",
+            maxAliasCount: 32,
+            merge: true,
+            prettyErrors: false,
+            logLevel: "silent",
+          });
+        } catch {
+          throw Error("syntax");
+        }
+      }
+      if (!data || typeof data !== "object") throw Error("syntax");
+      visit(data, depth + 1);
+      return;
+    }
+    for (const row of body.split(/[\r\n]+/)) {
+      const line = row.trim();
+      if (!line || line.startsWith("#") || line.startsWith("//")) continue;
+      for (const part of line
+        .replace(/[ \t]+/g, (m) => (m.length > 16 ? " " : m))
+        .split(separator)) {
+        const url = part.trim();
+        if (!url) continue;
+        if (isSubscriptionURL(url)) {
+          reject();
+          continue;
+        }
+        add(url);
+      }
+    }
+  }
+  function result() {
+    check(
+      nodes.length && nodes.length <= 2500,
+      nodes.length ? "size" : "empty",
+    );
+    return { nodes, skipped, duplicates, issues };
+  }
+  return { read, result, providers };
+}
+export function isSubscriptionURL(raw) {
+  const t = raw.trim();
+  if (!/^https:\/\//i.test(t) || /\s/.test(t)) return false;
+  try {
+    const u = new URL(t);
+    return !u.username && !u.password && (u.pathname !== "/" || !!u.search);
+  } catch {
+    return false;
+  }
+}
+export function parseFeed(rawText, src) {
+  const reader = feedReader(src);
+  reader.read(rawText);
+  check(!reader.providers.length, "provider");
+  return reader.result();
+}
+export const importErrors = {
+  provider:
+    "配置引用外部节点集，请在「添加机场」中输入原订阅地址，或导入节点集文件",
+  origin: "节点集不在同一 HTTPS 来源，请单独添加可信节点集地址",
+  nested: "节点集嵌套、循环或数量超限",
+  html: "返回网页而非节点，请检查订阅地址、登录限制或 User-Agent",
+  syntax: "JSON 或 YAML 语法错误，请检查缩进、引号和文件完整性",
+  empty: "没有可用节点，请检查协议、端口、凭据及订阅有效期",
+  size: "订阅内容过大或节点过多",
+  network: "请求失败，请检查证书、端口、网络或重定向",
+  partial: "部分节点解析失败且旧节点可能丢失，已取消覆盖",
+  invalid: "配置或节点参数无效",
+};
+export function importMessage(e) {
+  return Object.hasOwn(importErrors, e?.message)
+    ? importErrors[e.message]
+    : /^HTTP [45]\d\d$/.test(e?.message)
+      ? e.message
+      : importErrors.network;
 }
 export async function pull(state, a, env, fetcher = fetch) {
-  const url = sourceURL(a.url);
+  const url = sourceURL(a.url, true);
   check(![env.PANEL_HOST, env.SUB_HOST].includes(url.hostname));
-  const r = await fetcher(url, {
-    redirect: "error",
-    signal: AbortSignal.timeout(10000),
-    headers: { "User-Agent": a.ua === "自动识别" ? "v2rayN/7.0" : a.ua },
-  });
-  check(r.ok && !r.redirected);
-  const result = parseFeed(await limited(r, 1000000), a.name);
+  const reader = feedReader(a.name),
+    seen = new Set([url.href]),
+    signal = AbortSignal.timeout(15000);
+  let left = 1000000;
+  async function get(u, child = false) {
+    const r = await fetcher(u, {
+      redirect: "error",
+      signal,
+      headers: {
+        "User-Agent":
+          a.ua === "自动识别" ? (child ? "clash.meta" : "v2rayN/7.0") : a.ua,
+      },
+    });
+    check(
+      r.ok && !r.redirected,
+      r.status >= 400 ? "HTTP " + r.status : "network",
+    );
+    const text = await limited(r, left);
+    left -= bytes(text).length;
+    check(left >= 0, "size");
+    check(text.trim(), "empty");
+    reader.read(text);
+    return r;
+  }
+  const r = await get(url);
+  const refs = reader.providers.slice();
+  check(refs.length <= 6, "nested");
+  for (const ref of refs) {
+    check(ref.trim() && !ref.includes("\\"), "invalid");
+    const child = sourceURL(new URL(ref, url).href, true);
+    check(child.origin === url.origin, "origin");
+    check(child.href !== url.href, "nested");
+    if (seen.has(child.href)) continue;
+    seen.add(child.href);
+    await get(child, true);
+    check(reader.providers.length === refs.length, "nested");
+  }
+  const result = reader.result();
   const old = new Map(
     state.nodes
       .filter((n) => n.src === a.name)
       .map((n) => [n.originalKey || nodeKey(n.url), n]),
   );
+  if (result.skipped && old.size) {
+    const imported = new Set(result.nodes.map((n) => nodeKey(n.url)));
+    if ([...old.keys()].some((k) => !imported.has(k))) throw Error("partial");
+  }
   const others = state.nodes.filter((n) => n.src !== a.name);
   for (const n of result.nodes) {
     const prev = old.get(nodeKey(n.url));
@@ -484,7 +843,13 @@ export async function pull(state, a, env, fetcher = fetch) {
       .split(";")
       .map((x) => x.trim().split("=")),
   );
-  if (+usage.total > 0 && Number.isFinite(+usage.total)) {
+  if (
+    +usage.total > 0 &&
+    Number.isFinite(+usage.total) &&
+    [usage.upload, usage.download].every(
+      (v) => v == null || (+v >= 0 && Number.isFinite(+v)),
+    )
+  ) {
     a.total = +(usage.total / 1073741824).toFixed(2);
     a.used = +(
       ((+usage.upload || 0) + (+usage.download || 0)) /
@@ -495,6 +860,7 @@ export async function pull(state, a, env, fetcher = fetch) {
   a.lastOK = Date.now();
   a.lastTry = a.lastOK;
   a.skipped = result.skipped;
+  delete a.failure;
   a.failed = false;
 }
 export function due(s, a, now) {

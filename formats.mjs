@@ -218,6 +218,15 @@ function parsed(n, fmt) {
         "public-key": take("pbk"),
         "short-id": take("sid"),
       };
+      const hybrid = take("support-x25519mlkem768");
+      if (hybrid) {
+        check(["1", "0", "true", "false"].includes(hybrid));
+        if (fmt === "Mihomo / Clash")
+          p["reality-opts"]["support-x25519mlkem768"] = ["1", "true"].includes(
+            hybrid,
+          );
+        else if (["1", "true"].includes(hybrid)) p.hybridHint = true;
+      }
       if (fmt === "Xray") {
         const spx = take("spx"),
           pqv = take("pqv");
@@ -695,6 +704,11 @@ export function format(state, sub, fmt) {
       if (!clash && !sb && !xr) ini(p, fmt);
       if (fmt === "Stash" && p["reality-opts"])
         throw Error("此格式未适配 Reality");
+      if (p.hybridHint && warnings.length < 8)
+        warnings.push(
+          n.name.slice(0, 50) +
+            "：此核心不提供 Mihomo 的混合密钥交换开关，请核对客户端支持",
+        );
       pairs.push({ n, p, x });
       used.add(p.name);
     } catch (err) {
