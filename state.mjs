@@ -767,7 +767,10 @@ export const importErrors = {
   syntax: "JSON 或 YAML 语法错误，请检查缩进、引号和文件完整性",
   empty: "没有可用节点，请检查协议、端口、凭据及订阅有效期",
   size: "订阅内容过大或节点过多",
-  network: "请求失败，请检查证书、端口、网络或重定向",
+  network: "请求失败，请检查原站证书、端口和网络",
+  redirect: "订阅返回重定向，请填写最终 HTTPS 地址",
+  timeout: "拉取超时，请检查原站可用性",
+  childNetwork: "主配置已读取，但同源节点集请求失败",
   partial: "部分节点解析失败且旧节点可能丢失，已取消覆盖",
   invalid: "配置或节点参数无效",
 };
@@ -786,18 +789,24 @@ export async function pull(state, a, env, fetcher = fetch) {
     signal = AbortSignal.timeout(15000);
   let left = 1000000;
   async function get(u, child = false) {
-    const r = await fetcher(u, {
-      redirect: "error",
-      signal,
-      headers: {
-        "User-Agent":
-          a.ua === "自动识别" ? (child ? "clash.meta" : "v2rayN/7.0") : a.ua,
-      },
-    });
-    check(
-      r.ok && !r.redirected,
-      r.status >= 400 ? "HTTP " + r.status : "network",
-    );
+    // Older Workers compatibility dates reject redirect: "error" before I/O.
+    let r;
+    try {
+      r = await fetcher(u, {
+        redirect: "manual",
+        signal,
+        headers: {
+          "User-Agent":
+            a.ua === "自动识别" ? (child ? "clash.meta" : "v2rayN/7.0") : a.ua,
+        },
+      });
+    } catch {
+      throw Error(
+        signal.aborted ? "timeout" : child ? "childNetwork" : "network",
+      );
+    }
+    check(!r.redirected && !(r.status >= 300 && r.status < 400), "redirect");
+    check(r.ok, r.status >= 400 ? "HTTP " + r.status : "network");
     const text = await limited(r, left);
     left -= bytes(text).length;
     check(left >= 0, "size");

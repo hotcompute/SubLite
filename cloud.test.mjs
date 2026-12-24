@@ -580,7 +580,7 @@ test("HTTPS custom port, Mihomo profile, same-origin HTTP provider, all three na
   state.sources = [a];
   const paths = [];
   const feed = async (u, init) => {
-    assert.equal(init.redirect, "error");
+    assert.equal(init.redirect, "manual");
     assert.equal(u.origin, "https://feed.example.org:18443");
     paths.push(u.pathname);
     return new Response(
@@ -751,4 +751,69 @@ test("Xray vnext users, servers, sing-box selector exclusions and inbound isolat
     "/a?ed=2",
   );
   assert.equal(parseNode(r.nodes[2].url).password, "p#1");
+});
+
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { rollup } from "@rollup/wasm-node";
+import { nodeResolve } from "@rollup/plugin-node-resolve";
+import workerd from "workerd";
+import { config } from "./release.mjs";
+
+test("workerd fetches profile and provider without following redirects", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sublite-test-"));
+  const date = config({}).compatibility_date;
+  try {
+    const bundle = await rollup({
+      input: "state.mjs",
+      plugins: [nodeResolve({ browser: true })],
+    });
+    try {
+      await bundle.write({ file: join(dir, "state.js"), format: "es" });
+    } finally {
+      await bundle.close();
+    }
+    writeFileSync(
+      join(dir, "test.js"),
+      `
+ import {pull} from './state.js'
+ export default {async test(){
+ const s={nodes:[]},a={url:'https://feed.example.org:18443/profile',name:'test',ua:'自动识别'}
+ await pull(s,a,{})
+ if(s.nodes.length!==2)throw Error("expected two nodes")
+ a.url='https://feed.example.org:18443/redirect'
+ try{await pull(s,a,{})}catch(e){if(e.message==='redirect'&&s.nodes.length===2)return;throw e}
+ throw Error("unexpected redirect")
+ }}`,
+    );
+    writeFileSync(
+      join(dir, "origin.js"),
+      `
+ export default {fetch(req){
+ const u=new URL(req.url)
+ if(u.port!=='18443')return new Response(null,{status:400})
+ if(u.pathname==='/profile')return new Response('proxy-providers: {main: {type: http, url: /nodes}}')
+ if(u.pathname==='/nodes')return Response.json({proxies:${JSON.stringify([hyNode, vlNode])}})
+ return Response.redirect(u.origin+'/nodes',302)
+ }}`,
+    );
+    writeFileSync(
+      join(dir, "config.capnp"),
+      `
+ using Workerd = import "/workerd/workerd.capnp";
+ const config :Workerd.Config = (services = [
+ (name="test",worker=(compatibilityDate="${date}",globalOutbound="origin",modules=[
+ (name="test.js",esModule=embed "test.js"),(name="state.js",esModule=embed "state.js")])),
+ (name="origin",worker=(compatibilityDate="${date}",modules=[(name="origin.js",esModule=embed "origin.js")]))
+ ]);`,
+    );
+    execFileSync(workerd.default ?? workerd, ["test", "config.capnp"], {
+      cwd: dir,
+      timeout: 15000,
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
