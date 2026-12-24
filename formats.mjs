@@ -1,5 +1,5 @@
 import {check,bytes,b64,decode,sourceURL} from './state.mjs'
-import {stringify} from 'yaml'
+
 export const supported=['URI','Base64','Mihomo / Clash','Stash','sing-box','Surge','Shadowrocket','Quantumult X','Loon']
 function parsed(n){
  let url=n.url
@@ -94,6 +94,11 @@ export function format(state,sub,fmt){
  if(!x)continue
  const target=e.target||e.policy
  let to=({'直连':'DIRECT','拒绝':'REJECT','代理':'Proxy'})[target]
+ if(to==='Proxy'&&x.id==='smart-'+fmt+'-'+x.group&&/^[A-Za-z]{2,20}$/.test(x.group)&&!used.has(x.group)){
+ to=x.group
+ used.add(to)
+ groups.push({name:to,members:['Proxy',...groups[0].members]})
+ }
  if(!to){
  const match=state.subs.find(t=>'c:'+t.id===target)
  const members=pairs.filter(({n,p})=>target==='n:'+n.uid||target==='g:来源 · '+n.src||target.toLowerCase()==='g:协议 · '+p.type||target.startsWith('g:地区 · ')&&n.name.includes(target.split(' ').pop())||match?.ids?.includes(n.uid)).map(x=>x.p.name)
@@ -110,7 +115,7 @@ export function format(state,sub,fmt){
  }else for(const [k,d] of clauses(x).filter(safeClause))rules.push([k,d,to])
  }
  const skipped=nodes.length-pairs.length
- if(clash)return {skipped,body:stringify({proxies:pairs.map(x=>x.p),'proxy-groups':groups.map(g=>({name:g.name,type:'select',proxies:g.members})),'rule-providers':remote,rules:[...rules.map(r=>r.join(',')),'MATCH,Proxy']},{lineWidth:0})}
+ if(clash)return {skipped,body:Object.entries({proxies:pairs.map(x=>x.p),'proxy-groups':groups.map(g=>({name:g.name,type:'select',proxies:g.members})),'rule-providers':remote,rules:[...rules.map(r=>r.join(',')),'MATCH,Proxy']}).map(([key,value])=>key+': '+JSON.stringify(value)).join('\n')+'\n'}
  if(sb)return {skipped,body:JSON.stringify({outbounds:[...groups.map(g=>({type:'selector',tag:g.name,outbounds:g.members})),{type:'direct',tag:'direct'},...pairs.map(x=>sing(x.p))],route:{final:'Proxy',rule_set:singSets,rules:rules.map(([k,d,to])=>({[({'IP-CIDR6':'ip_cidr'})[k]||k.toLowerCase().replace('-','_')]:[d],...to==='REJECT'?{action:'reject'}:{action:'route',outbound:to==='DIRECT'?'direct':to}}))}},null,2)}
  const lines=pairs.map(x=>ini(x.p,fmt)),mapTarget=x=>qx&&['REJECT','DIRECT'].includes(x)?x.toLowerCase():x
  const filters=rules.map(([k,d,t])=>[qx?k.replace('DOMAIN','host').toLowerCase():k,d,mapTarget(t)].join(','))

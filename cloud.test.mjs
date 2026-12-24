@@ -63,3 +63,32 @@ test('failed refresh keeps valid rows, scheduled and manual modes',async()=>{
  assert.equal(due(state,a,Date.now()+86400000),true)
  state.period='仅手动';assert.equal(due(state,a,Date.now()+86400000),false)
 })
+test('smart defaults route AI before Google and provide separate media selectors',()=>{
+ const html=readFileSync('SubLite.html','utf8')
+ const presets=html.slice(html.indexOf('const smartServices ='),html.indexOf('const presetCount='))
+ const {state,sub}=setup()
+ const defaults=html.slice(html.indexOf('function defaults(fmt)'),html.indexOf('async function quick()'))
+ const {library,pick}=Function('formats','const library=[];'+presets+'const presetCount=library.length;'+defaults+';return {library,pick:defaults}')(supported)
+ state.catalog=library
+ assert.deepEqual(pick('URI'),[])
+ assert.deepEqual(pick('Base64'),[])
+ for(const fmt of supported.slice(2)){
+ sub.external=pick(fmt)
+ assert.equal(sub.external.length,21)
+ const {body}=format(state,sub,fmt)
+ for(const domain of ['chatgpt.com','nflxvideo.net','googlevideo.com','spotify.com','bilibili.com'])assert.ok(body.includes(domain),fmt)
+ assert.ok(body.indexOf('gemini.google.com')<body.lastIndexOf('google.com'))
+ if(fmt==='Mihomo / Clash'||fmt==='Stash'){
+ const y=parse(body)
+ assert.ok(y.rules.includes('DOMAIN-SUFFIX,chatgpt.com,ChatGPT'))
+ assert.ok(y.rules.includes('DOMAIN-SUFFIX,bilibili.com,DIRECT'))
+ assert.equal(y['proxy-groups'].find(g=>g.name==='Netflix').proxies[0],'Proxy')
+ assert.equal(y.rules.at(-1),'MATCH,Proxy')
+ }else if(fmt==='sing-box'){
+ const y=JSON.parse(body)
+ assert.equal(y.route.rules.find(r=>r.domain_suffix?.includes('chatgpt.com')).outbound,'ChatGPT')
+ }else assert.match(body,/chatgpt\.com,ChatGPT/)
+ sub.external[0].target='直连'
+ assert.ok(!format(state,sub,fmt).body.includes('ChatGPT'))
+ }
+})
