@@ -94,15 +94,8 @@ function parsed(n, fmt) {
     throw Error("无法禁用此协议的 TLS");
   if (!["", "none", "tls", "reality"].includes(security))
     throw Error("不支持此安全模式");
-  for (const k of [
-    "insecure",
-    "allowInsecure",
-    "skip-cert-verify",
-    "allow_insecure",
-  ]) {
-    if (!["", "0", "false"].includes(take(k).toLowerCase()))
-      throw Error("拒绝关闭证书验证");
-  }
+  const insecure = take("insecure");
+  if (!["", "0", "1"].includes(insecure)) throw Error("证书验证参数无效");
   if (net !== "tcp" && !["vless", "vmess", "trojan"].includes(type))
     throw Error("此协议不支持该传输");
   if (["vless", "vmess"].includes(type)) {
@@ -198,6 +191,8 @@ function parsed(n, fmt) {
     d.scheme === "https" ||
     ["trojan", "tuic", "hysteria2", "anytls"].includes(type)
   ) {
+    if (insecure === "1" && security !== "reality" && fmt !== "Xray")
+      p["skip-cert-verify"] = true;
     check(type !== "ss" && type !== "socks5");
     if (["vmess", "vless", "http"].includes(type)) p.tls = true;
     const sni = take("sni") || take("peer") || (vm ? host : ""),
@@ -290,6 +285,7 @@ function sing(p) {
   }
   if (p.tls || ["trojan", "tuic", "hysteria2", "anytls"].includes(type)) {
     v.tls = {
+      insecure: p["skip-cert-verify"],
       enabled: true,
       server_name: p.servername || p.sni || p.server,
       alpn: p.alpn,
@@ -403,23 +399,30 @@ function ini(p, fmt) {
       parts.push("grpc-service-name=" + p["grpc-opts"]["grpc-service-name"]);
     if (p.tls && type !== "http") parts.push("over-tls=true");
     if (sni) parts.push("sni=" + sni);
+    if (p["skip-cert-verify"]) parts.push("skip-cert-verify=true");
     if (p.alpn) parts.push('alpn="' + p.alpn.join(",") + '"');
     return parts.join(",");
   }
   check(!p.alpn && network !== "grpc");
   if (fmt === "Quantumult X") {
-    check(["ss", "trojan", "vmess", "http"].includes(type) && !p.alterId);
+    check(
+      ["ss", "trojan", "vmess", "vless", "http"].includes(type) && !p.alterId,
+    );
     const parts = [
       (type === "ss" ? "shadowsocks" : type) + "=" + addr + ":" + port,
     ];
+    if (type === "vless") parts.push("method=none");
+    if (p["skip-cert-verify"]) parts.push("tls-verification=false");
     if (type === "ss" || type === "vmess") parts.push("method=" + cipher);
     if (username) parts.push("username=" + username);
     if (password || uuid) parts.push("password=" + (uuid || password));
     if (ws) {
-      check(type === "vmess" && (!sni || sni === (host || server)));
+      check(
+        ["vless", "vmess"].includes(type) && (!sni || sni === (host || server)),
+      );
       parts.push("obfs=" + (tls ? "wss" : "ws"), "obfs-uri=" + path);
       if (host) parts.push("obfs-host=" + host);
-    } else if (type === "vmess" && tls) {
+    } else if (["vmess", "vless"].includes(type) && tls) {
       parts.push("obfs=over-tls");
       if (sni) parts.push("obfs-host=" + sni);
     } else if (tls) {
@@ -429,13 +432,20 @@ function ini(p, fmt) {
     return [...parts, "tag=" + name].join(", ");
   }
   check(
-    ["ss", "trojan", "vmess", "http", "socks5"].includes(type) && !p.alterId,
+    ["ss", "trojan", "vmess", "vless", "http", "socks5"].includes(type) &&
+      !p.alterId,
   );
   const parts = [
     name + " = " + (type === "http" && tls ? "https" : type),
     addr,
     port,
   ];
+  const rocket = fmt === "Shadowrocket";
+  if (p["skip-cert-verify"]) parts.push("skip-cert-verify=true");
+  if (type === "vless") {
+    parts.push((rocket ? "password=" : "username=") + uuid);
+    if (tls) parts.push("tls=true");
+  }
   if (type === "ss") parts.push("encrypt-method=" + cipher);
   if (type === "vmess") {
     check(["auto", "aes-128-gcm", "chacha20-poly1305"].includes(cipher));
@@ -445,8 +455,11 @@ function ini(p, fmt) {
   }
   if (username) parts.push("username=" + username);
   if (password) parts.push("password=" + password);
-  if (sni) parts.push("sni=" + sni);
-  if (ws) {
+  if (sni) parts.push((rocket ? "peer=" : "sni=") + sni);
+  if (ws && rocket) {
+    parts.push("obfs=websocket", "obfs-uri=" + path);
+    if (host) parts.push("obfs-host=" + host);
+  } else if (ws) {
     parts.push("ws=true", "ws-path=" + path);
     if (host) parts.push("ws-headers=Host:" + host);
   }
@@ -651,11 +664,18 @@ function xConfig(pairs, groups, rules, test) {
   };
 }
 
+function isNotice(name) {
+  const text = name.normalize("NFKC").replace(/[\s\u200b-\u200d\ufeff]/gu, "");
+  return /^(?:[\p{P}\p{S}\uFE0F])*(?:官网(?:地址|入口)?[:：丨|→]|官網[:：丨|→]|剩余流量|流量剩余|距离下次重置|套餐到期|到期时间|订阅到期|购买套餐|续费地址|客服群[:：]|官方频道[:：]|https?:\/\/|t\.me\/)/iu.test(
+    text,
+  );
+}
+
 export function format(state, sub, fmt) {
   check(supported.includes(fmt), "format");
   const scoped = new Set(sub.ids || []),
     seen = new Set();
-  const nodes = state.nodes.filter((n) => {
+  const candidates = state.nodes.filter((n) => {
     if (
       n.ok === false ||
       state.sources.some((a) => a.name === n.src && !a.enabled)
@@ -668,10 +688,54 @@ export function format(state, sub, fmt) {
     seen.add(key);
     return true;
   });
-  check(nodes.length, "empty");
+  check(candidates.length, "empty");
+  const warnings = [],
+    flagged = new Set();
+  let ads = 0,
+    strict = 0;
+  const nodes = candidates.filter((n) => {
+    if (sub.filterAds !== false && isNotice(n.name)) {
+      ads++;
+      return false;
+    }
+    try {
+      if (canonicalParams(parseNode(n.url)).insecure === "1") {
+        if (sub.strictTLS) {
+          strict++;
+          return false;
+        }
+        flagged.add(n);
+      }
+    } catch {
+      /* Raw exports also accept opaque URI schemes. */
+    }
+    return true;
+  });
+  if (ads)
+    warnings.push(
+      "按名称过滤 " + ads + " 条机场公告或广告，可在订阅设置中关闭",
+    );
+  if (strict) warnings.push("严格模式排除 " + strict + " 个跳过证书验证的节点");
+  if (!nodes.length) throw Object.assign(Error("empty"), { warnings });
+  const warnTLS = (count) => {
+    if (count)
+      warnings.unshift(
+        count +
+          " 个来源节点设置了跳过证书验证。" +
+          (fmt === "Xray"
+            ? "新版 Xray 已移除此选项，仍验证证书，自签名节点可能无法连接"
+            : "仅使用可信来源，跳过验证可能遭遇中间人攻击"),
+      );
+  };
   if (["URI", "Base64"].includes(fmt)) {
+    warnTLS(flagged.size);
     const raw = nodes.map((n) => n.url).join("\n");
-    return { body: fmt === "URI" ? raw : b64(bytes(raw)), skipped: 0 };
+    return {
+      body: fmt === "URI" ? raw : b64(bytes(raw)),
+      skipped: ads + strict,
+      exported: nodes.length,
+      warnings,
+    };
   }
   const clash = ["Mihomo / Clash", "Stash"].includes(fmt),
     sb = fmt === "sing-box",
@@ -682,7 +746,6 @@ export function format(state, sub, fmt) {
     auto = "自动选择",
     test = sub.autoTest !== false;
   const pairs = [],
-    warnings = [],
     used = new Set([
       main,
       manual,
@@ -828,15 +891,19 @@ export function format(state, sub, fmt) {
       for (const [k, d] of clauses(x).filter(safeClause))
         rules.push([k, d, to]);
   }
-  const skipped = nodes.length - pairs.length;
+  warnTLS(pairs.filter(({ n }) => flagged.has(n)).length);
+  const exported = pairs.length,
+    skipped = candidates.length - exported;
   if (xr)
     return {
+      exported,
       skipped,
       warnings,
       body: JSON.stringify(xConfig(pairs, groups, rules, test), null, 2),
     };
   if (clash)
     return {
+      exported,
       skipped,
       warnings,
       body:
@@ -860,6 +927,7 @@ export function format(state, sub, fmt) {
     };
   if (sb)
     return {
+      exported,
       skipped,
       warnings,
       body: JSON.stringify(
@@ -928,6 +996,7 @@ export function format(state, sub, fmt) {
     );
   });
   return {
+    exported,
     skipped,
     warnings,
     body: [

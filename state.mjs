@@ -132,6 +132,8 @@ export function validate(s) {
         typeof sub.id === "string" &&
         /^[a-f0-9-]{36}$/i.test(sub.id),
     );
+    for (const key of ["filterAds", "strictTLS"])
+      if (sub[key] !== undefined) check(typeof sub[key] === "boolean");
     if (sub.autoTest !== undefined) check(typeof sub.autoTest === "boolean");
     if (sub.ids)
       check(
@@ -265,12 +267,13 @@ function fromProxy(p) {
           /^[0-9,-]+$/.test(ranges)
         : port > 0 && port <= 65535),
   );
-  check(
-    !p.detour &&
-      !p["dialer-proxy"] &&
-      !p["skip-cert-verify"] &&
-      !p.tls?.insecure,
-  );
+  check(!p.detour && !p["dialer-proxy"]);
+  const flags = [p["skip-cert-verify"], p.tls?.insecure]
+    .filter((v) => v != null)
+    .map((v) => String(v).toLowerCase());
+  check(flags.every((v) => ["0", "1", "true", "false"].includes(v)));
+  const skip = flags.some((v) => v === "1" || v === "true");
+  check(!skip || !flags.some((v) => v === "0" || v === "false"));
   check(
     !p.tls?.certificate_public_key_sha256 &&
       (!p.fingerprint ||
@@ -309,6 +312,7 @@ function fromProxy(p) {
 
   const info = {
     type: net === "udp" ? "tcp" : net,
+    insecure: skip ? "1" : undefined,
     security: real ? "reality" : tls ? "tls" : null,
     sni: p.servername || p.sni || p.tls?.server_name,
     pbk: real?.["public-key"] || real?.public_key,
@@ -392,6 +396,7 @@ function fromProxy(p) {
             aid: p.alterId || p.alter_id || 0,
             scy: p.cipher || p.security || "auto",
             net: info.type,
+            insecure: info.insecure,
             fp: info.fp,
             alpn: info.alpn,
             tls: tls ? "tls" : "",
@@ -447,7 +452,7 @@ function xrayNodes(x, add, reject) {
   const type = hy ? "hysteria2" : x.protocol;
   const tls = st.security === "reality" ? st.realitySettings : st.tlsSettings;
   check(
-    !tls?.allowInsecure &&
+    !tls?.pinnedPeerCertSha256 &&
       !tls?.pinnedPeerCertificateChainSha256 &&
       !tls?.pinnedPeerCertificateSha256 &&
       !tls?.certificates?.length,
@@ -513,6 +518,7 @@ function xrayNodes(x, add, reject) {
           alterId: u.alterId,
           network: net,
           tls: ["tls", "reality"].includes(st.security),
+          "skip-cert-verify": tls?.allowInsecure,
           servername: tls?.serverName,
           alpn: tls?.alpn,
           "client-fingerprint": tls?.fingerprint,

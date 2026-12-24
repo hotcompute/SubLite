@@ -135,7 +135,11 @@ export async function api(req, env) {
     if (u.pathname === "/api/export") {
       const sub = state.subs.find((x) => x.id === input.id && x.enabled);
       check(sub && supported.includes(input.fmt), "format");
-      const { body, skipped, warnings } = format(state, sub, input.fmt);
+      const { body, exported, skipped, warnings } = format(
+        state,
+        sub,
+        input.fmt,
+      );
       const link =
         input.fmt === sub.fmt && env.SUB_HOST
           ? "https://" +
@@ -145,7 +149,7 @@ export async function api(req, env) {
             "." +
             (await signature(env, sub.id))
           : null;
-      return reply({ body, skipped, warnings, link });
+      return reply({ body, exported, skipped, warnings, link });
     }
     return fail(404);
   } catch (e) {

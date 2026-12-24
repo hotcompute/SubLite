@@ -36,3 +36,27 @@ test('fresh state contains no imported records or fabricated links',()=>{
  assert.match(html,/subs=\[\]/)
  assert.doesNotMatch(html,/example\.invalid|模拟|演示|Aurora Cloud|SkyLink|Blue Ocean/)
 })
+
+test('TLS provenance, safe filtering and client-specific VLESS export',async()=>{
+ const {format,supported}=await import('./formats.mjs')
+ const {parseFeed}=await import('./state.mjs')
+ const url='vless://11111111-1111-4111-8111-111111111111@example.com:443?security=tls&allowInsecure=1'
+ const nodes=[{name:'香港',url},{name:'官网：示例',url:'trojan://abc@example.com:443'},{name:'东京',url:'trojan://xyz@example.com:443'}]
+ const run=(fmt,opts={})=>format({nodes,sources:[]},{src:'全部',...opts},fmt)
+ for(const fmt of supported){
+  const r=run(fmt)
+  assert.equal(r.exported,2,fmt)
+  assert.equal(r.skipped,1)
+  assert.match(r.warnings.join(' '),/跳过证书验证/)
+  assert.equal(run(fmt,{strictTLS:true}).exported,1)
+  assert.equal(run(fmt,{filterAds:false}).exported,3)
+  if(['Mihomo / Clash','Stash','sing-box'].includes(fmt)){
+   assert.match(r.body,/("(skip-cert-verify|insecure)":\s*true)/)
+   assert.ok(parseFeed(r.body,'test').nodes.some(n=>n.url.includes('insecure=1')))
+  }else if(fmt==='Xray'){
+   assert.doesNotMatch(r.body,/allowInsecure/)
+   assert.match(r.warnings.join(' '),/仍验证证书/)
+  }else if(fmt==='Quantumult X')assert.match(r.body,/tls-verification=false/)
+  else if(!['Base64','URI'].includes(fmt))assert.match(r.body,/skip-cert-verify=true/)
+ }
+})
