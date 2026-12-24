@@ -10,8 +10,9 @@ export const supported = [
   "Shadowrocket",
   "Quantumult X",
   "Loon",
+  "Xray",
 ];
-import { parseNode } from "./links.mjs";
+import { parseNode, canonicalParams } from "./links.mjs";
 const names = {
   ChatGPT: "聊天助手 · ChatGPT",
   Claude: "智能助手 · Claude",
@@ -36,7 +37,7 @@ const names = {
   China: "国内网站",
 };
 const testURL = "https://www.gstatic.com/generate_204";
-function parsed(n) {
+function parsed(n, fmt) {
   const d = parseNode(n.url);
   const a = d.user,
     b = d.password,
@@ -44,7 +45,7 @@ function parsed(n) {
     port = Number(d.port);
   const type =
     { hy2: "hysteria2", https: "http", socks: "socks5" }[d.scheme] || d.scheme;
-  const opts = new Map(d.params);
+  const opts = new Map(Object.entries(canonicalParams(d)));
   const take = (key, def = "") => {
     const value = opts.get(key);
     opts.delete(key);
@@ -60,12 +61,32 @@ function parsed(n) {
       .trim()
       .slice(0, 100) || "节点";
   let p = { name, type, server, port };
+  if (type === "hysteria2") {
+    const ports = take("ports"),
+      hop = take("hopInterval");
+    if (ports) {
+      p.ports = ports;
+      p["hop-interval"] = Number(hop || 30);
+    }
+    for (const k of ["up", "down"]) {
+      const rate = take(k);
+      if (rate) {
+        check(/^[1-9]\d{0,5}(?: Mbps)?$/i.test(rate));
+        p[k] = parseInt(rate, 10) + " Mbps";
+      }
+    }
+  }
   if (!port) {
     check(type === "hysteria2");
     p.port = Number(d.port.split(/[,-]/)[0]);
     p.ports = d.port;
   }
-  if (!["tcp", "ws", "grpc"].includes(net)) throw Error("不支持此传输方式");
+  if (fmt === "Xray" && net === "xhttp") {
+    const mode = take("mode") || "auto";
+    check(["auto", "stream-up", "stream-one", "packet-up"].includes(mode));
+    p.xhttp = { mode, host: take("host"), path: take("path") || "/" };
+  } else if (!["tcp", "ws", "grpc"].includes(net))
+    throw Error("不支持此传输方式");
   if (
     security === "none" &&
     ["trojan", "anytls", "tuic", "hysteria2"].includes(type)
@@ -95,6 +116,11 @@ function parsed(n) {
       p.alterId = +take("aid");
       p.cipher = take("scy") || take("encryption") || "auto";
     } else {
+      const packet = take("packetEncoding");
+      if (packet) {
+        check(["xudp", "packetaddr"].includes(packet));
+        p["packet-encoding"] = packet;
+      }
       const flow = take("flow");
       if (flow) {
         check(
@@ -161,7 +187,10 @@ function parsed(n) {
   if (net === "grpc") {
     check(["", "gun"].includes(take("mode")));
     p.network = "grpc";
-    p["grpc-opts"] = { "grpc-service-name": take(vm ? "path" : "serviceName") };
+    const path = vm ? take("path") : "",
+      svc = take("serviceName");
+    if (path && svc && path !== svc) throw Error("服务名冲突");
+    p["grpc-opts"] = { "grpc-service-name": svc || path };
   }
   if (
     security === "tls" ||
@@ -189,14 +218,37 @@ function parsed(n) {
         "public-key": take("pbk"),
         "short-id": take("sid"),
       };
+      if (fmt === "Xray") {
+        const spx = take("spx"),
+          pqv = take("pqv");
+        if (spx) {
+          check(spx.startsWith("/") && !/%(?![0-9a-f]{2})/i.test(spx));
+          p.spiderX = spx;
+        }
+        if (pqv) {
+          check(/^[A-Za-z0-9_-]{2603}$/.test(pqv));
+          p.mldsa65Verify = pqv;
+        }
+      } else if (opts.get("spx") === "/") take("spx");
       p["client-fingerprint"] = fp || "chrome";
     }
+  }
+  if (
+    type === "hysteria2" &&
+    fmt === "Mihomo / Clash" &&
+    opts.get("pinSHA256")
+  ) {
+    const pin = take("pinSHA256").replaceAll(":", "");
+    check(/^[a-f0-9]{64}$/i.test(pin));
+    p.fingerprint = pin;
   }
   if (type === "hysteria2" && opts.get("obfs")) {
     check(take("obfs") === "salamander");
     p.obfs = "salamander";
     p["obfs-password"] = take("obfs-password");
   }
+  for (const key of ["remarks", "remark", "group", "region", "label", "emoji"])
+    take(key);
   for (const [k, v] of opts) if (v !== "") throw Error("未映射参数 " + k);
   return p;
 }
@@ -243,7 +295,11 @@ function sing(p) {
         short_id: r["short-id"],
       };
   }
+  if (p["packet-encoding"]) v.packet_encoding = p["packet-encoding"];
+  if (p.up) v.up_mbps = parseInt(p.up, 10);
+  if (p.down) v.down_mbps = parseInt(p.down, 10);
   if (p.ports) {
+    v.hop_interval = p["hop-interval"] + "s";
     delete v.server_port;
     v.server_ports = p.ports
       .split(",")
@@ -296,6 +352,9 @@ function ini(p, fmt) {
   check(
     !p.plugin &&
       !p.ports &&
+      !p.up &&
+      !p.down &&
+      !p["packet-encoding"] &&
       !p.obfs &&
       !p["reality-opts"] &&
       !p["client-fingerprint"] &&
@@ -404,6 +463,185 @@ const safeClause = ([k, d]) =>
   ) &&
   typeof d === "string" &&
   /^[a-zA-Z0-9_:.\/-]{1,253}$/.test(d);
+const regions = [
+  ["香港", /香港|港区|🇭🇰|Hong\s*Kong|\bHK(?=\d|\b)/i],
+  ["日本", /日本|东京|大阪|🇯🇵|Japan|Tokyo|\bJP(?=\d|\b)/i],
+  ["新加坡", /新加坡|狮城|🇸🇬|Singapore|\bSG(?=\d|\b)/i],
+  ["台湾", /台湾|台灣|臺灣|台北|🇹🇼|Taiwan|\bTW(?=\d|\b)/i],
+  ["美国", /美国|美國|洛杉矶|🇺🇸|United States|\bUSA?(?=\d|\b)/i],
+  ["韩国", /韩国|首尔|🇰🇷|Korea|\bKR(?=\d|\b)/i],
+  ["英国", /英国|伦敦|🇬🇧|London|\b(UK|GB)(?=\d|\b)/i],
+  ["德国", /德国|法兰克福|🇩🇪|Germany|\bDE(?=\d|\b)/i],
+  ["加拿大", /加拿大|🇨🇦|Canada|\bCA(?=\d|\b)/i],
+  ["澳大利亚", /澳大利亚|澳洲|🇦🇺|Australia|\bAU(?=\d|\b)/i],
+];
+export function autoRegion(name) {
+  return regions.find(([, rx]) => rx.test(name))?.[0];
+}
+function xOutbound(p) {
+  const type = p.type,
+    settings = { address: p.server, port: p.port },
+    streamSettings = {};
+  const result = { protocol: type, settings, streamSettings };
+  if (type === "hysteria2") {
+    result.protocol = "hysteria";
+    settings.version = 2;
+    streamSettings.network = "hysteria";
+    streamSettings.hysteriaSettings = { version: 2, auth: p.password };
+    const udp = [];
+    if (p.obfs)
+      udp.push({
+        type: "salamander",
+        settings: { password: p["obfs-password"] },
+      });
+    if (p.ports) {
+      settings.port = Number(p.ports.split(/[,-]/)[0]);
+      udp.push({
+        type: "udphop",
+        settings: {
+          mode: "intervalRemote",
+          interval: p["hop-interval"],
+          remotePorts: p.ports,
+        },
+      });
+    }
+    streamSettings.finalmask = { udp };
+    if (p.up || p.down) {
+      if (!p.up || !p.down) throw Error("Xray Brutal 需要同时指定上下行");
+      streamSettings.finalmask.quicParams = {
+        congestion: "brutal",
+        brutalUp: p.up,
+        brutalDown: p.down,
+      };
+    }
+  } else if (type === "vless") {
+    if (p["packet-encoding"] === "packetaddr")
+      throw Error("Xray 不支持指定 packetaddr");
+    Object.assign(settings, { id: p.uuid, encryption: "none", flow: p.flow });
+  } else if (type === "vmess") {
+    if (p.alterId) throw Error("Xray 不支持旧版额外 ID");
+    Object.assign(settings, { id: p.uuid, security: p.cipher });
+  } else if (type === "trojan") settings.password = p.password;
+  else if (type === "ss" && !p.plugin) {
+    result.protocol = "shadowsocks";
+    Object.assign(settings, { method: p.cipher, password: p.password });
+  } else if (["socks5", "http"].includes(type)) {
+    result.protocol = type === "socks5" ? "socks" : "http";
+    Object.assign(settings, { user: p.username, pass: p.password });
+  } else throw Error("Xray 未适配该协议或插件");
+  if (p.xhttp) {
+    streamSettings.network = "xhttp";
+    streamSettings.xhttpSettings = p.xhttp;
+  } else if (p.network === "ws") {
+    streamSettings.network = "ws";
+    streamSettings.wsSettings = {
+      path: p["ws-opts"].path,
+      host: p["ws-opts"].headers?.Host,
+    };
+  } else if (p.network === "grpc") {
+    streamSettings.network = "grpc";
+    streamSettings.grpcSettings = {
+      serviceName: p["grpc-opts"]["grpc-service-name"],
+    };
+  }
+  const reality = p["reality-opts"];
+  if (p.tls || type === "trojan" || type === "hysteria2") {
+    const tls = {
+      serverName: p.servername || p.sni || p.server,
+      fingerprint: p["client-fingerprint"],
+    };
+    if (reality) {
+      if (p.alpn) throw Error("Reality 不接受自定义 ALPN");
+      streamSettings.security = "reality";
+      streamSettings.realitySettings = {
+        ...tls,
+        publicKey: reality["public-key"],
+        shortId: reality["short-id"],
+        spiderX: p.spiderX,
+        mldsa65Verify: p.mldsa65Verify,
+      };
+    } else {
+      streamSettings.security = "tls";
+      streamSettings.tlsSettings = { ...tls, alpn: p.alpn };
+    }
+  }
+  return result;
+}
+function xConfig(pairs, groups, rules, test) {
+  // Xray selectors are prefixes. Include the delimiter to isolate node 1 from 10.
+  const tags = new Map(
+    pairs.map(({ p }, i) => [p.name, "线路" + i + "·" + p.name]),
+  );
+  const outbounds = pairs.map(({ p, x }) => ({ ...x, tag: tags.get(p.name) }));
+  outbounds.push(
+    { protocol: "freedom", tag: "DIRECT" },
+    { protocol: "blackhole", tag: "REJECT" },
+  );
+  const balancers = [];
+  for (const g of groups) {
+    if (g.name === "手动选择" || g.name === "节点选择") continue;
+    const selector = g.members
+      .filter((k) => tags.has(k))
+      .map((k) => tags.get(k));
+    if (!selector.length) continue;
+    balancers.push({
+      tag: g.name,
+      selector,
+      strategy: { type: "leastPing" },
+      fallbackTag: selector[0],
+    });
+  }
+  function dest(to) {
+    if (tags.has(to)) return { outboundTag: tags.get(to) };
+    if (["DIRECT", "REJECT"].includes(to)) return { outboundTag: to };
+    if (!test)
+      return {
+        outboundTag:
+          tags.get(
+            groups.find((g) => g.name === to)?.members.find((n) => tags.has(n)),
+          ) || outbounds[0].tag,
+      };
+    return { balancerTag: to === "节点选择" ? "自动选择" : to };
+  }
+  const routing = {
+    balancers: test ? balancers : [],
+    rules: rules.map(([k, d, to]) => ({
+      type: "field",
+      ...(k.startsWith("IP-")
+        ? { ip: [d] }
+        : {
+            domain: [
+              {
+                DOMAIN: "full:",
+                "DOMAIN-SUFFIX": "domain:",
+                "DOMAIN-KEYWORD": "keyword:",
+              }[k] + d,
+            ],
+          }),
+      ...dest(to),
+    })),
+  };
+  routing.rules.push({
+    type: "field",
+    network: "tcp,udp",
+    ...dest("节点选择"),
+  });
+  return {
+    outbounds,
+    routing,
+    ...(test
+      ? {
+          observatory: {
+            subjectSelector: ["线路"],
+            probeURL: testURL,
+            probeInterval: "10m",
+            enableConcurrency: true,
+          },
+        }
+      : {}),
+  };
+}
+
 export function format(state, sub, fmt) {
   check(supported.includes(fmt), "format");
   const scoped = new Set(sub.ids || []),
@@ -428,6 +666,7 @@ export function format(state, sub, fmt) {
   }
   const clash = ["Mihomo / Clash", "Stash"].includes(fmt),
     sb = fmt === "sing-box",
+    xr = fmt === "Xray",
     qx = fmt === "Quantumult X";
   const main = "节点选择",
     manual = "手动选择",
@@ -439,6 +678,8 @@ export function format(state, sub, fmt) {
       main,
       manual,
       auto,
+      "故障转移",
+      ...regions.map(([r]) => r + "自动"),
       "DIRECT",
       "REJECT",
       "direct",
@@ -447,13 +688,14 @@ export function format(state, sub, fmt) {
     ]);
   for (const n of nodes) {
     try {
-      const p = parsed(n),
+      const p = parsed(n, fmt),
         base = p.name;
       for (let j = 2; used.has(p.name); j++) p.name = base + " " + j;
-      if (!clash && !sb) ini(p, fmt);
+      const x = xr ? xOutbound(p) : undefined;
+      if (!clash && !sb && !xr) ini(p, fmt);
       if (fmt === "Stash" && p["reality-opts"])
         throw Error("此格式未适配 Reality");
-      pairs.push({ n, p });
+      pairs.push({ n, p, x });
       used.add(p.name);
     } catch (err) {
       if (warnings.length < 8)
@@ -476,6 +718,17 @@ export function format(state, sub, fmt) {
     { name: manual, members: pool },
   ];
   if (test) groups.push({ name: auto, members: pool, auto: true });
+
+  if (test && (clash || sb || xr)) {
+    const extra = [{ name: "故障转移", members: pool, failover: true }];
+    for (const [r] of regions) {
+      const members = pool.filter((n) => autoRegion(n) === r);
+      if (members.length) extra.push({ name: r + "自动", members, auto: true });
+    }
+    groups.push(...extra);
+    options.push(...extra.map((g) => g.name));
+    groups[0].members = [...options, clash ? "DIRECT" : "direct", ...pool];
+  }
   const rules = [],
     remote = {},
     singSets = [];
@@ -495,6 +748,19 @@ export function format(state, sub, fmt) {
       to = names[x.group];
       used.add(to);
       groups.push({ name: to, members: [main, ...options, ...pool] });
+    }
+    if (target.startsWith("auto:")) {
+      const label = target.slice(5);
+      const g = groups.find((g) => g.name === label && (g.auto || g.failover));
+      if (g) to = label;
+      else if (!test) {
+        const available =
+          label === "故障转移"
+            ? pool
+            : pool.filter((n) => autoRegion(n) + "自动" === label);
+        check(available.length, "target");
+        to = available[0];
+      } else throw Error("目标测速组无可用节点");
     }
     if (!to) {
       const match = state.subs.find((t) => "c:" + t.id === target);
@@ -519,6 +785,7 @@ export function format(state, sub, fmt) {
       }
     }
     if (x.content.startsWith("https://")) {
+      if (xr) throw Error("Xray 需要内嵌规则");
       const u = sourceURL(x.content);
       const tag = "set" + (Object.keys(remote).length + singSets.length);
       if (clash) {
@@ -548,6 +815,12 @@ export function format(state, sub, fmt) {
         rules.push([k, d, to]);
   }
   const skipped = nodes.length - pairs.length;
+  if (xr)
+    return {
+      skipped,
+      warnings,
+      body: JSON.stringify(xConfig(pairs, groups, rules, test), null, 2),
+    };
   if (clash)
     return {
       skipped,
@@ -557,11 +830,13 @@ export function format(state, sub, fmt) {
           proxies: pairs.map((x) => x.p),
           "proxy-groups": groups.map((g) => ({
             name: g.name,
-            type: g.auto ? "url-test" : "select",
+            type: g.failover ? "fallback" : g.auto ? "url-test" : "select",
             proxies: g.members,
-            ...(g.auto
-              ? { url: testURL, interval: 600, tolerance: 80, lazy: true }
-              : {}),
+            ...(g.failover
+              ? { url: testURL, interval: 600, lazy: true }
+              : g.auto
+                ? { url: testURL, interval: 600, tolerance: 80, lazy: true }
+                : {}),
           })),
           "rule-providers": remote,
           rules: [...rules.map((r) => r.join(",")), "MATCH," + main],
@@ -577,11 +852,15 @@ export function format(state, sub, fmt) {
         {
           outbounds: [
             ...groups.map((g) => ({
-              type: g.auto ? "urltest" : "selector",
+              type: g.auto || g.failover ? "urltest" : "selector",
               tag: g.name,
               outbounds: g.members,
-              ...(g.auto
-                ? { url: testURL, interval: "10m", tolerance: 80 }
+              ...(g.auto || g.failover
+                ? {
+                    url: testURL,
+                    interval: "10m",
+                    tolerance: g.failover ? 60000 : 80,
+                  }
                 : {}),
             })),
             { type: "direct", tag: "direct" },

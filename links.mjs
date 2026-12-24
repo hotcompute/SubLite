@@ -119,7 +119,7 @@ function verify(n) {
     keys.add(key);
     safe(v);
   }
-  const q = Object.fromEntries(params);
+  const q = canonicalParams(n);
   if (q.security === "reality" && !/^[a-zA-Z0-9_-]{43}=?$/.test(q.pbk || ""))
     bad("Reality 公钥需要 32 字节的 Base64URL");
 
@@ -132,6 +132,78 @@ function verify(n) {
   return n;
 }
 const bracket = (h) => (h.includes(":") ? "[" + h + "]" : h);
+
+// Keep original spellings in the editor. Normalize only for validation/export.
+export function canonicalParams(n) {
+  const q = Object.create(null),
+    hy = ["hy2", "hysteria2"].includes(n.scheme);
+  const aliases = new Map();
+  for (const group of [
+    "sni servername server_name serverName peer",
+    "fp client-fingerprint client_fingerprint",
+    "pbk public-key public_key publicKey",
+    "sid short-id short_id shortId",
+    "spx spiderX spider_x",
+    "pqv mldsa65Verify",
+    "serviceName grpc-service-name service_name service-name",
+    "packetEncoding packet-encoding packet_encoding",
+    "insecure allowInsecure allow_insecure skip-cert-verify skip_cert_verify",
+    "congestion_control congestion-controller congestion-control",
+    "udp_relay_mode udp-relay-mode",
+    ...(hy
+      ? [
+          "ports mport server_ports",
+          "hopInterval hop-interval hop_interval",
+          "obfs-password obfs_password obfsPassword",
+          "up upmbps up_mbps",
+          "down downmbps down_mbps",
+        ]
+      : []),
+  ]) {
+    const [k, ...rest] = group.split(" ");
+    for (const a of rest) aliases.set(a, k);
+  }
+  for (let [key, v] of n.params) {
+    const k = aliases.get(key) || key;
+    if (!v) continue;
+    if (k === "insecure")
+      v = v
+        .toLowerCase()
+        .replace(/^true$/, "1")
+        .replace(/^false$/, "0");
+    if (hy && k === "ports") v = v.replaceAll(":", "-");
+    if (hy && k === "hopInterval") {
+      const m = /^(\d+)(s|m|h)?$/.exec(v);
+      if (!m) bad("跳跃间隔请用秒、分或小时");
+      v = String(+m[1] * ({ m: 60, h: 3600 }[m[2]] || 1));
+      if (+v < 5 || +v > 86400) bad("跳跃间隔应为 5–86400 秒");
+    }
+    if (q[k] !== undefined && q[k] !== v) bad("同义参数冲突 " + k);
+    q[k] = v;
+  }
+  if (hy) {
+    const range = /[,-]/.test(n.port) ? n.port : "";
+    if (q.ports && range && q.ports !== range) bad("端口跳跃范围冲突");
+    if (range) q.ports = range;
+    if (q.ports) {
+      const parts = q.ports.split(",");
+      if (parts.length > 256) bad("端口段过多");
+      const intervals = parts
+        .map((item) => {
+          if (!/^\d{1,5}(-\d{1,5})?$/.test(item)) bad("跳跃端口格式错误");
+          const [a, b = a] = item.split("-").map(Number);
+          if (a < 1 || b > 65535 || a > b) bad("跳跃端口范围错误");
+          return [a, b];
+        })
+        .sort((a, b) => a[0] - b[0]);
+      if (intervals.some(([a], i) => i && a <= intervals[i - 1][1]))
+        bad("跳跃端口重复或重叠");
+      if (intervals.length === 1 && intervals[0][0] === intervals[0][1])
+        bad("跳跃需要至少两个端口");
+    } else if (q.hopInterval) bad("请先填写跳跃端口范围");
+  }
+  return q;
+}
 export function parseNode(input) {
   const original = safe(input.trim());
   if (original.length > 16000) bad("节点链接过长");

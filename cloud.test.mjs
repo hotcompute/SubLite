@@ -222,6 +222,13 @@ test("smart defaults route AI before Google and provide separate media selectors
           .outbound,
         "聊天助手 · ChatGPT",
       );
+    } else if (fmt === "Xray") {
+      const cfg = JSON.parse(body);
+      assert.equal(
+        cfg.routing.rules.find((x) => x.domain?.includes("domain:chatgpt.com"))
+          .balancerTag,
+        "聊天助手 · ChatGPT",
+      );
     } else assert.match(body, /chatgpt\.com,聊天助手 · ChatGPT/);
     sub.external[0].target = "直连";
     assert.ok(!format(state, sub, fmt).body.includes("ChatGPT"));
@@ -316,14 +323,18 @@ test("invalid and ambiguous links fail before export", () => {
   ])
     assert.throws(() => parseNode(u));
 });
-test("native types and manual-only switch on seven client outputs", () => {
+test("native types and manual-only switch on native client outputs", () => {
   const { sub, state } = setup();
   for (const f of supported.slice(2)) {
     sub.autoTest = true;
     const { body } = format(state, sub, f);
-    assert.match(body, /手动选择/);
+    if (f !== "Xray") assert.match(body, /手动选择/);
     assert.match(body, /自动选择/);
-    if (f === "sing-box") {
+    if (f === "Xray") {
+      const cfg = JSON.parse(body);
+      assert.equal(cfg.observatory.probeInterval, "10m");
+      assert.equal(cfg.routing.rules.at(-1).balancerTag, "自动选择");
+    } else if (f === "sing-box") {
       const { outbounds, route } = JSON.parse(body);
       assert.equal(route.final, "节点选择");
       assert.equal(outbounds[0].outbounds[0], "自动选择");
@@ -387,4 +398,136 @@ test("local name edits survive a scheduled refresh and still match the original 
   assert.equal(state.nodes.length, 1);
   assert.equal(state.nodes[0].uid, n.uid);
   assert.equal(parseNode(state.nodes[0].url).name, "家用");
+});
+test("HY2 range aliases, intervals and re-import", () => {
+  const { state, sub } = setup();
+  for (const addr of [
+    "443?mport=2000-2010,3000",
+    "443?ports=2000-2010,3000",
+    "2000-2010,3000?group=test",
+  ]) {
+    state.nodes = parseFeed(
+      "hy2://pass@example.org:" +
+        addr +
+        "&hop_interval=1m&obfs=salamander&obfs_password=pass#HK01",
+      "a",
+    ).nodes;
+    for (const f of ["sing-box", "Mihomo / Clash", "Xray"]) {
+      const { body } = format(state, sub, f);
+      if (f === "Xray") {
+        const masks =
+          JSON.parse(body).outbounds[0].streamSettings.finalmask.udp;
+        assert.deepEqual(masks[1].settings, {
+          mode: "intervalRemote",
+          interval: 60,
+          remotePorts: "2000-2010,3000",
+        });
+      } else {
+        const again = parseFeed(body, "a").nodes;
+        assert.equal(again.length, 1);
+        const p = JSON.parse(
+          format({ ...state, nodes: again }, sub, "sing-box").body,
+        ).outbounds.at(-1);
+        assert.deepEqual(p.server_ports, ["2000:2010", "3000:3000"]);
+        assert.equal(p.hop_interval, "60s");
+      }
+    }
+  }
+  for (const q of [
+    "ports=0-100",
+    "mport=20-40,30",
+    "ports=65536,443",
+    "ports=123-124&hopInterval=1",
+    "ports=100-101&mport=200-201",
+    "hopInterval=10",
+  ])
+    assert.throws(() => parseNode("hy2://p@host:443?" + q));
+});
+test("aliases, region pools, fallback and probing opt-out", () => {
+  const { state, sub } = setup();
+  const base =
+    "vless://" +
+    crypto.randomUUID() +
+    "@example.org:443?security=tls&servername=test.example&peer=test.example&client-fingerprint=chrome&packet_encoding=xudp";
+  assert.throws(() => parseNode(base + "&sni=other.example"));
+  state.nodes = parseFeed(
+    base +
+      "#香港01\n" +
+      raw.replace("Test", "JP02") +
+      "\n" +
+      raw.replace("pwd", "pwd2").replace("Test", "香港03"),
+    "a",
+  ).nodes;
+  for (const f of ["Mihomo / Clash", "sing-box", "Xray"]) {
+    const { body, skipped } = format(state, sub, f);
+    assert.equal(skipped, 0);
+    assert.match(body, /日本自动/);
+    assert.doesNotMatch(body, /美国自动/);
+    assert.match(body, /故障转移/);
+    if (f === "Mihomo / Clash") {
+      const cfg = parse(body);
+      assert.equal(cfg.proxies[0].servername, "test.example");
+      assert.equal(
+        cfg["proxy-groups"].find((g) => g.name === "故障转移").type,
+        "fallback",
+      );
+      assert.deepEqual(
+        cfg["proxy-groups"].find((g) => g.name === "香港自动").proxies,
+        ["香港01", "香港03"],
+      );
+    }
+    assert.doesNotMatch(
+      format(state, { ...sub, autoTest: false }, f).body,
+      /自动|故障转移|observatory|generate_204/,
+    );
+  }
+});
+test("Xray XHTTP + Reality aliases and HY2 certificate pin protection", () => {
+  const { state, sub } = setup();
+  state.nodes = parseFeed(
+    "vless://" +
+      crypto.randomUUID() +
+      "@example.org:443?type=xhttp&path=%2Fedge&security=reality&publicKey=" +
+      "A".repeat(43) +
+      "&shortId=01&spiderX=%2Ftest&serverName=example.org#HK01",
+    "a",
+  ).nodes;
+  const x = JSON.parse(format(state, sub, "Xray").body).outbounds[0]
+    .streamSettings;
+  assert.equal(x.realitySettings.spiderX, "/test");
+  assert.equal(x.xhttpSettings.path, "/edge");
+  const pin = "ab".repeat(32);
+  state.nodes = parseFeed(
+    "hy2://pwd@example.org:443?pinSHA256=" + pin,
+    "a",
+  ).nodes;
+  const y = format(state, sub, "Mihomo / Clash").body;
+  assert.equal(parse(y).proxies[0].fingerprint, pin);
+  assert.match(parseFeed(y, "a").nodes[0].url, /pinSHA256=/);
+  for (const f of ["sing-box", "Xray"])
+    assert.throws(() => format(state, sub, f));
+});
+test("region policy keeps its scope after turning off probes", () => {
+  const { state, sub } = setup();
+  state.nodes = parseFeed(
+    raw.replace("Test", "日本01") +
+      "\n" +
+      raw.replace("Test", "HK02").replace("pwd", "pwd2"),
+    "a",
+  ).nodes;
+  for (const fmt of ["Mihomo / Clash", "sing-box", "Xray"]) {
+    state.catalog = [
+      { id: "local", fmt, content: "DOMAIN,example.org", kind: "LIST" },
+    ];
+    sub.external = [{ id: "local", target: "auto:香港自动" }];
+    const on = format(state, sub, fmt).body,
+      off = format(state, { ...sub, autoTest: false }, fmt).body;
+    assert.match(on, /香港自动/);
+    assert.doesNotMatch(off, /自动|generate_204/);
+    if (fmt === "Xray")
+      assert.match(JSON.parse(off).routing.rules[0].outboundTag, /HK02/);
+    else if (fmt === "sing-box")
+      assert.equal(JSON.parse(off).route.rules[0].outbound, "HK02");
+    else assert.equal(parse(off).rules[0], "DOMAIN,example.org,HK02");
+  }
 });

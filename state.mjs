@@ -258,11 +258,14 @@ function fromProxy(p) {
   );
   check(
     !p.tls?.certificate_public_key_sha256 &&
-      !p.fingerprint &&
+      (!p.fingerprint ||
+        (scheme === "hysteria2" &&
+          typeof p.fingerprint === "string" &&
+          /^[a-f0-9]{64}$/i.test(p.fingerprint))) &&
       !p["reality-opts"]?.["support-x25519mlkem768"] &&
       (!p.encryption || p.encryption === "none") &&
-      !p.hop_interval &&
-      !p["hop-interval"] &&
+      ((!p.hop_interval && !p["hop-interval"]) ||
+        (scheme === "hysteria2" && ranges)) &&
       !p["ws-opts"]?.["max-early-data"] &&
       !p.transport?.max_early_data,
   );
@@ -280,6 +283,15 @@ function fromProxy(p) {
     sid: real?.["short-id"] || real?.short_id,
     fp: p["client-fingerprint"] || p.tls?.utls?.fingerprint,
     flow: p.flow,
+    packetEncoding: p["packet-encoding"] || p.packet_encoding,
+    ...(scheme === "hysteria2"
+      ? {
+          pinSHA256: p.fingerprint,
+          hopInterval: p.hop_interval || p["hop-interval"],
+          up: p.up_mbps || p.up,
+          down: p.down_mbps || p.down,
+        }
+      : {}),
     path: p["ws-opts"]?.path || p.transport?.path,
     host: p["ws-opts"]?.headers?.Host || p.transport?.headers?.Host,
     serviceName:

@@ -70,3 +70,18 @@
 分享格式参考 [Xray 的 VLESS 与 VMess 提案](https://github.com/XTLS/Xray-core/discussions/716)、[v2rayN 的 VMess JSON](https://github.com/2dust/v2rayN/wiki/Description-of-VMess-share-link)、[Shadowsocks SIP002](https://shadowsocks.org/doc/sip002.html) 和 [Hysteria 2 URI](https://v2.hysteria.network/docs/developers/URI-Scheme/)。
 
 策略组与节点参考 [Mihomo](https://wiki.metacubex.one/en/config/proxy-groups/url-test/)、[Stash](https://stash.wiki/en/proxy-protocols/proxy-groups)、[sing-box](https://sing-box.sagernet.org/en/docs/configuration/outbound/urltest/)、[Surge](https://manual.nssurge.com/policy-groups/url-test.html)、[Loon 策略组](https://nsloon.app/docs/Policy/policygroup/)、[Loon 节点](https://nsloon.app/en/docs/Node/) 和 [Quantumult X 示例](https://github.com/crossutility/Quantumult-X/blob/master/sample.conf)。
+
+## 地区选线与故障转移
+
+在节点名称中使用地区名称、旗帜或 HK01、JP02 等标识。导出按可用节点建立香港、日本、新加坡、台湾、美国、韩国、英国、德国、加拿大和澳大利亚的非空分组。地区由名称推断，不查询 IP。分流规则的目标可以直接选择「香港自动」或「故障转移」。关闭客户端测速后，这类规则固定使用原组的首个可用成员。
+
+- Mihomo 使用原生 fallback，按节点排列顺序选取可用线路。
+- sing-box 用高容差 URLTest 尽量保持当前线路。线路恢复后不保证按优先级回切。
+- Xray 导出适用于新版核心的 JSON，包含出站、内嵌路由和客户端 observatory。客户端需自行提供入站并支持导入完整配置。自动组和故障组都走 leastPing，探测不到可用节点时回退到组内首个成员，没有 Clash 式的手动菜单。关闭探测后默认走首个节点。只支持 URI 的客户端无法加载这套策略。Xray 格式请使用内嵌规则。
+- 探测间隔默认十分钟。实际切换时间取决于客户端的调度、连接状态和探测超时。旧连接不保证无缝迁移。
+
+## Hysteria 2 端口跳跃
+
+编辑节点时可在端口栏输入 `443,20000-40000`，也可保留主端口并在参数栏填写 `mport`、`ports` 或 `server_ports`。后者指定完整跳跃集合，主端口需要参与时请显式列出。请勿填写互相冲突的范围。间隔支持 `hopInterval`、`hop-interval`、`hop_interval`，默认 30 秒，可填写 5–86400 秒，例如 `30s` 或 `1m`。服务端需已将这些 UDP 端口转发到同一个 HY2 服务。
+
+Mihomo 使用 ports，sing-box 使用 server_ports，新版 Xray 使用 Hysteria 2 和 finalmask 中的 udphop。旧版核心可能无法识别这些字段。客户端不支持的选项可能导致该节点被跳过，请查看导出提示。不要通过删除证书指纹或关闭证书校验解决兼容问题。
