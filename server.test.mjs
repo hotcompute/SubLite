@@ -25,7 +25,7 @@ test('VPS login, audit, logout',async t=>{
  const signed=await req('/login','password='+pw)
  assert.equal(signed.code,303)
  const cookie=signed.headers['set-cookie'][0].split(';')[0]
- assert.match((await req('/',undefined,cookie)).text,/从导入第一个节点开始/)
+ assert.match((await req('/',undefined,cookie)).text,/添加你的第一个订阅或节点/)
  assert.deepEqual(JSON.parse((await req('/api/audit',undefined,cookie)).text).map(x=>x.outcome),['allowed','denied'])
  assert.equal((await req('/logout','',cookie)).code,303)
  assert.equal((await req('/api/audit',undefined,cookie)).code,403)
@@ -191,3 +191,27 @@ test('source, manual selection and edit validate the final subscription without 
  submit({...fields(),fmt:'Mihomo / Clash'})
  assert.equal(subs.length,2)
 })()`))
+
+test('inline edits preserve associations, URI names and subscription IDs',async()=>{
+ await runPanelTest(`
+ sources=[{name:'A'},{name:'B'}]
+ nodes=SubLiteCodec.parseFeed('trojan://demo@hk.example.org:443#HK01','A').nodes
+ const uid=nodes[0].uid
+ subs=[{id:'unchanged',name:'One',src:'A',ids:[uid],rule:'My Template'}]
+ rules.push('My Template')
+ assert.throws(()=>rename('airport',0,' B '))
+ assert.throws(()=>rename('sub',0,' '))
+ rename('airport',0,'新机场')
+ rename('node',0,'香港 01')
+ rename('sub',0,'手机')
+ rename('rule',3,'自定义')
+ assert.equal(nodes[0].src,'新机场')
+ assert.equal(subs[0].src,'新机场')
+ assert.equal(subs[0].rule,'自定义')
+ assert.equal(subs[0].id,'unchanged')
+ assert.equal(SubLiteCodec.parseNode(nodes[0].url).name,'香港 01')
+ replaceFeed(sources[0],'trojan://demo@hk.example.org:443#HK02',true)
+ assert.equal(nodes[0].name,'香港 01')
+ assert.equal(nodes[0].uid,uid)
+ `)
+})

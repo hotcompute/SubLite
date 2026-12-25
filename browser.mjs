@@ -1,6 +1,8 @@
 export { parseNode, encodeNode, nodeKey } from "./links.mjs";
 export {
   parseFeed,
+  mergeFeed,
+  nextUpdate,
   importMessage,
   sourceURL,
   isSubscriptionURL,

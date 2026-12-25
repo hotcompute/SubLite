@@ -6,6 +6,7 @@ import {
   parseFeed,
   pull,
   due,
+  nextUpdate,
   check,
   hex,
   bytes,
@@ -109,10 +110,26 @@ export async function api(req, env) {
     if (u.pathname === "/api/import")
       return reply(parseFeed(input.text, "手动导入"));
     const { revision, state } = await load(env);
+    if (u.pathname === "/api/browser-claim") {
+      if (revision !== input.revision) return reply({ state, revision });
+      const a = state?.sources[input.index];
+      check(Number.isSafeInteger(input.index) && a?.mode === "browser");
+      const now = Date.now();
+      if (nextUpdate(state, a, now) > now) return reply({ claimed: false });
+      // A closing tab must not consume a whole update interval.
+      a.claimUntil = now + 90000;
+      try {
+        const rev = await save(env, state, revision, "refresh");
+        return reply({ claimed: true, claimUntil: a.claimUntil, revision: rev });
+      } catch (error) {
+        if (error.message !== "conflict") throw error;
+        return reply(await load(env));
+      }
+    }
     check(revision === input.revision && state, "conflict");
     if (u.pathname === "/api/refresh") {
       const selected = state.sources.filter(
-        (a) => a.enabled && (!input.name || input.name === a.name),
+        (a) => a.enabled && a.mode !== "browser" && a.mode !== "manual" && (!input.name || input.name === a.name),
       );
       check(selected.length, "empty");
       let failed = 0;

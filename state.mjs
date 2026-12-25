@@ -109,7 +109,12 @@ export function validate(s) {
         (n) => n == null || (Number.isFinite(n) && n >= 0),
       ),
     );
-    sourceURL(a.url, true);
+    check([undefined, "cloud", "browser", "manual"].includes(a.mode));
+    if (a.mode !== "manual" || a.url) sourceURL(a.url, true);
+    if (a.mode === "browser") {
+      check(Number.isSafeInteger(a.lastTry ?? 0));
+      check(Number.isSafeInteger(a.claimUntil ?? 0));
+    }
   }
   for (const n of s.nodes)
     check(
@@ -766,7 +771,7 @@ export function parseFeed(rawText, src) {
 }
 export const importErrors = {
   provider:
-    "配置引用外部节点集，请在「添加机场」中输入原订阅地址，或导入节点集文件",
+    "配置引用外部节点集，请在「添加订阅或节点」中输入原订阅地址，或导入节点集文件",
   origin: "节点集不在同一 HTTPS 来源，请单独添加可信节点集地址",
   nested: "节点集嵌套、循环或数量超限",
   html: "返回网页而非节点，请检查订阅地址、登录限制或 User-Agent",
@@ -777,6 +782,7 @@ export const importErrors = {
   redirect: "订阅返回重定向，请填写最终 HTTPS 地址",
   timeout: "拉取超时，请检查原站可用性",
   childNetwork: "主配置已读取，但同源节点集请求失败",
+  drop: "节点数减少超过一半，请核对后手动重新导入",
   partial: "部分节点解析失败且旧节点可能丢失，已取消覆盖",
   invalid: "配置或节点参数无效",
 };
@@ -834,25 +840,7 @@ export async function pull(state, a, env, fetcher = fetch) {
     check(reader.providers.length === refs.length, "nested");
   }
   const result = reader.result();
-  const old = new Map(
-    state.nodes
-      .filter((n) => n.src === a.name)
-      .map((n) => [n.originalKey || nodeKey(n.url), n]),
-  );
-  if (result.skipped && old.size) {
-    const imported = new Set(result.nodes.map((n) => nodeKey(n.url)));
-    if ([...old.keys()].some((k) => !imported.has(k))) throw Error("partial");
-  }
-  const others = state.nodes.filter((n) => n.src !== a.name);
-  for (const n of result.nodes) {
-    const prev = old.get(nodeKey(n.url));
-    if (prev) {
-      n.uid = prev.uid;
-      if (prev.originalKey) Object.assign(n, prev);
-    }
-  }
-  check(others.length + result.nodes.length <= 2500, "size");
-  state.nodes = others.concat(result.nodes);
+  mergeFeed(state, a, result);
   const usage = Object.fromEntries(
     (r.headers.get("subscription-userinfo") || "")
       .split(";")
@@ -871,14 +859,41 @@ export async function pull(state, a, env, fetcher = fetch) {
       1073741824
     ).toFixed(2);
   }
+}
+export function mergeFeed(state, a, result, acceptDrop = false) {
+  check(result.nodes.length > 0, "empty");
+  const old = new Map(
+    state.nodes
+      .filter((n) => n.src === a.name)
+      .map((n) => [n.originalKey || nodeKey(n.url), n]),
+  );
+  if (result.skipped && old.size) {
+    const imported = new Set(result.nodes.map((n) => nodeKey(n.url)));
+    if ([...old.keys()].some((k) => !imported.has(k))) throw Error("partial");
+  }
+  check(acceptDrop || old.size < 4 || result.nodes.length * 2 >= old.size, "drop");
+  const others = state.nodes.filter((n) => n.src !== a.name);
+  for (const n of result.nodes) {
+    const prev = old.get(nodeKey(n.url));
+    if (prev) {
+      n.uid = prev.uid;
+      if (prev.originalKey) Object.assign(n, prev);
+    }
+  }
+  check(others.length + result.nodes.length <= 2500, "size");
+  state.nodes = others.concat(result.nodes);
   a.time = new Date().toISOString().slice(5, 16).replace("T", " ") + " UTC";
   a.lastOK = Date.now();
   a.lastTry = a.lastOK;
+  delete a.claimUntil;
   a.skipped = result.skipped;
   delete a.failure;
   a.failed = false;
 }
 export function due(s, a, now) {
+  return a.mode !== "browser" && a.mode !== "manual" && nextUpdate(s, a, now) <= now;
+}
+export function nextUpdate(s, a, now) {
   const cycle = a.cycle === "跟随全局" ? s.period : a.cycle;
   const mins = {
     每天: 1440,
@@ -889,10 +904,12 @@ export function due(s, a, now) {
     "每 6 小时": 360,
     "每 12 小时": 720,
   }[cycle];
-  if (!mins || !a.enabled) return false;
+  if (!mins || !a.enabled || a.mode === "manual") return Infinity;
   const [h, m] = s.at.split(":").map(Number),
     shift = h * 60 + m + s.offset;
   const slot =
     (Math.floor((now / 60000 - shift) / mins) * mins + shift) * 60000;
-  return !a.lastTry || a.lastTry < slot;
+  if (a.mode === "browser" && a.claimUntil > now) return a.claimUntil;
+  if (!a.lastTry || a.lastTry < slot) return slot;
+  return slot + (Math.floor((a.lastTry - slot) / (mins * 60000)) + 1) * mins * 60000;
 }

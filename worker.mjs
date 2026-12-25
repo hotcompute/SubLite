@@ -1,3 +1,4 @@
+import { browserReader } from './reader.mjs'
 import html from 'virtual:panel'
 import {api,readSubscription,scheduledUpdate} from './api.mjs'
 import { createRemoteJWKSet, jwtVerify } from 'jose'
@@ -35,6 +36,7 @@ export default {
     const {results}=await env.DB.prepare('SELECT observed,outcome FROM visits UNION ALL SELECT observed,action AS outcome FROM changes ORDER BY observed DESC LIMIT 50').all()
     return Response.json(results,{headers})
    }
+   if(url.pathname==='/browser-reader.js')return browserReader(env,url,request)
    if(!['/','/SubLite.html'].includes(url.pathname))return error(404)
    const asset=new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8'}})
    if(!asset.ok)return error(503)

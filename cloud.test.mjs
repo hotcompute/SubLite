@@ -817,3 +817,95 @@ test("workerd fetches profile and provider without following redirects", async (
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+import { mergeFeed, nextUpdate } from "./state.mjs";
+import { scheduledUpdate } from "./api.mjs";
+import { browserReader } from "./reader.mjs";
+
+function deviceSource() {
+  return {
+    name: "source", enabled: true, cycle: "跟随全局", mode: "browser",
+    url: "https://feed.example.org/list?secret=dummy", ua: "自动识别",
+  };
+}
+function panelPost(env, action, input) {
+  const origin = "https://" + env.PANEL_HOST;
+  return api(new Request(origin + "/api/" + action, {
+    method: "POST", body: JSON.stringify(input),
+    headers: { origin, "Content-Type": "application/json",
+      "Sec-Fetch-Site": "same-origin", "X-SubLite-UI": "1" },
+  }), env);
+}
+test("legacy, browser and manual sources use separate schedules", async () => {
+  const { state, env } = setup();
+  const now = Date.UTC(2026, 0, 2, 5);
+  const a = deviceSource();
+  const manual = { ...a, mode: "manual", name: "manual", url: "" };
+  state.sources.push(a, manual);
+  validate(state);
+  assert.equal(due(state, { ...a, mode: undefined }, now), true);
+  assert.equal(due(state, a, now), false);
+  assert.equal(nextUpdate(state, manual, now), Infinity);
+  assert.equal(nextUpdate(state, a, now), now - 3600000);
+  a.lastTry = now;
+  assert.equal(nextUpdate(state, a, now), now + 23 * 3600000);
+  a.lastTry = 1;
+  await save(env, state, 0, "save");
+  await scheduledUpdate(env, now);
+  assert.equal((await load(env)).revision, 1);
+  assert.equal((await panelPost(env, "refresh", { revision: 1 })).status, 422);
+  assert.equal((await load(env)).revision, 1);
+});
+
+test("two administrators compete for one browser update without duplicate pulls", async () => {
+  const { state, env } = setup();
+  state.sources.push(deviceSource());
+  await save(env, state, 0, "save");
+  const claim = async revision =>
+    (await panelPost(env, "browser-claim", { index: 0, revision })).json();
+  const claims = await Promise.all([claim(1), claim(1)]);
+  assert.equal(claims.filter(r => r.claimed).length, 1);
+  assert.equal(claims.find(r => !r.claimed).revision, 2);
+  assert.equal((await claim(2)).claimed, false);
+});
+
+test("reader is restricted to one origin, same-origin worker and current revision", async () => {
+  const { state, env } = setup();
+  state.sources.push(deviceSource());
+  await save(env, state, 0, "save");
+  const url = new URL("https://panel.example.com/browser-reader.js?index=0&rev=1");
+  const req = new Request(url, { headers: {
+    "Sec-Fetch-Dest": "worker", "Sec-Fetch-Site": "same-origin",
+  } });
+  assert.equal((await browserReader(env, url, new Request(url))).status, 403);
+  const res = await browserReader(env, url, req);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get("Content-Security-Policy"),
+    "default-src 'none'; connect-src https://feed.example.org");
+  assert.doesNotMatch(await res.text(), /secret|dummy/);
+  url.searchParams.set("rev","0");
+  assert.equal((await browserReader(env, url, req)).status, 403);
+});
+
+test("manual replacement keeps stable IDs and guards against accidental mass removal", () => {
+  const { state } = setup();
+  const a = deviceSource();
+  const input = [raw, ...[1,2,3].map(i=>"trojan://demo@n"+i+".example.org:443")].join("\n");
+  const uid = state.nodes[0].uid;
+  mergeFeed(state, a, parseFeed(input, a.name));
+  const before = JSON.stringify(state);
+  assert.throws(() => mergeFeed(state, a, parseFeed(raw, a.name)), /drop/);
+  assert.equal(JSON.stringify(state), before);
+  mergeFeed(state, a, parseFeed(raw, a.name), true);
+  assert.equal(state.nodes[0].uid, uid);
+});
+
+test("an interrupted browser refresh becomes eligible again when its lease expires", () => {
+  const { state } = setup();
+  const now = Date.UTC(2026, 3, 1, 6);
+  const a = { ...deviceSource(), claimUntil: now + 90000 };
+  assert.ok(nextUpdate(state, a, now) > now);
+  assert.ok(nextUpdate(state, a, now + 91000) <= now);
+  a.enabled = false;
+  assert.equal(nextUpdate(state, a, now + 91000), Infinity);
+});
