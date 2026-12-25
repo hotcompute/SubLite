@@ -78,12 +78,15 @@ async function runModalPanelTest(body){
  const script=html.split('<script>')[1].split('</script>')[0].replace(/startPanel\(\)\s*$/,'')
  const form={},err={}
  const dialog={open:true,querySelector(s){return s==='form'?form:null},showModal(){this.open=true},close(){this.open=false}}
+ const listeners={}
+ let asideOpen=false
+ const aside={classList:{contains:c=>c==='open'&&asideOpen,add:c=>{if(c==='open')asideOpen=true},remove:c=>{if(c==='open')asideOpen=false}}}
  const nodes={}
- const get=s=>s==='dialog'?dialog:s==='#err'?err:(nodes[s]??={})
+ const get=s=>s==='dialog'?dialog:s==='#err'?err:s==='aside'?aside:(nodes[s]??={})
  const env={assert,crypto,TextEncoder,TextDecoder,URL,URLSearchParams,atob,btoa,Blob,FormData:class{constructor(t){return Object.entries(t)}},
-   setTimeout,clearTimeout,form,dialog,err,
+   setTimeout,clearTimeout,form,dialog,err,listeners,aside,
    submit:values=>form.onsubmit({preventDefault(){},target:values}),
-   document:{querySelector:get,addEventListener(){}},window:{addEventListener(){}}}
+   document:{querySelector:get,addEventListener(type,fn){(listeners[type]??=[]).push(fn)}},window:{addEventListener(){}}}
  return runInNewContext(script+'\n;'+body,env)
 }
 
@@ -474,3 +477,24 @@ test('legacy manual selections distinguish missing UIDs, disabled sources, node 
  assert.equal(original.id,before);assert.equal(original.ids.join(),'new')
  assert.match(subscriptionRow(original,0).join(''),/>导出</)
 })()`))
+
+test('sidebar closes on outside or blank clicks without swallowing menu and buttons',async()=>{
+ await runModalPanelTest(`
+ const click=target=>{for(const fn of listeners.click||[])fn({target})};
+ const opened=()=>aside.classList.contains('open');
+ aside.classList.add('open');
+ click({closest:()=>null});
+ assert.equal(opened(),false);
+ aside.classList.add('open');
+ const menu={closest:s=>s==='#menu'?menu:null};
+ click(menu);
+ assert.equal(opened(),true);
+ aside.classList.add('open');
+ const button={closest:s=>s==='aside button,aside a,aside input,aside select,aside textarea'?button:null};
+ click(button);
+ assert.equal(opened(),true);
+ aside.classList.add('open');
+ click({closest:()=>null});
+ assert.equal(opened(),false);
+ `)
+})

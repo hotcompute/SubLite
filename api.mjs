@@ -61,10 +61,12 @@ export async function readSubscription(req, env) {
     for (let i = 0; i < 64; i++)
       diff |= m[2].charCodeAt(i) ^ expected.charCodeAt(i);
     if (diff) return fail(404);
+    const requested = u.searchParams.get("fmt");
+    if (requested && !supported.includes(requested)) return fail(404);
     const { state } = await load(env);
     const sub = state?.subs.find((s) => s.enabled && s.id === m[1]);
     if (!sub) return fail(404);
-    const { body, skipped } = format(state, sub, sub.fmt);
+    const { body, skipped } = format(state, sub, requested || sub.fmt);
     return new Response(body, {
       headers: {
         ...common,
@@ -126,8 +128,8 @@ export async function api(req, env) {
         return reply(await load(env));
       }
     }
-    check(revision === input.revision && state, "conflict");
     if (u.pathname === "/api/refresh") {
+      check(revision === input.revision && state, "conflict");
       const selected = state.sources.filter(
         (a) => a.enabled && a.mode !== "browser" && a.mode !== "manual" && (!input.name || input.name === a.name),
       );
@@ -150,22 +152,23 @@ export async function api(req, env) {
       });
     }
     if (u.pathname === "/api/export") {
-      const sub = state.subs.find((x) => x.id === input.id && x.enabled);
+      const sub = state?.subs.find((x) => x.id === input.id && x.enabled);
       check(sub && supported.includes(input.fmt), "format");
       const { body, exported, skipped, warnings } = format(
         state,
         sub,
         input.fmt,
       );
-      const link =
-        input.fmt === sub.fmt && env.SUB_HOST
-          ? "https://" +
-            env.SUB_HOST +
-            "/s/" +
-            sub.id +
-            "." +
-            (await signature(env, sub.id))
-          : null;
+      const sig = await signature(env, sub.id);
+      const link = env.SUB_HOST
+        ? "https://" +
+          env.SUB_HOST +
+          "/s/" +
+          sub.id +
+          "." +
+          sig +
+          (input.fmt === sub.fmt ? "" : "?fmt=" + encodeURIComponent(input.fmt))
+        : null;
       return reply({ body, exported, skipped, warnings, link });
     }
     return fail(404);

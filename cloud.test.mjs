@@ -118,6 +118,43 @@ test("public links respect host, signature, selection, revocation and admin sepa
   await save(env, state, 1, "save");
   assert.equal((await readSubscription(new Request(link), env)).status, 404);
 });
+test("format-specific subscription links serve the requested format", async () => {
+  const { env, state, sub } = setup();
+  sub.ids = [state.nodes[0].uid];
+  await save(env, state, 0, "save");
+  const exportFmt = (fmt, revision = 1) =>
+    api(
+      new Request("https://panel.example.com/api/export", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "https://panel.example.com",
+          "x-sublite-ui": "1",
+          "sec-fetch-site": "same-origin",
+        },
+        body: JSON.stringify({ id: sub.id, revision, fmt }),
+      }),
+      env,
+    );
+  const converted = await exportFmt("sing-box", 0);
+  assert.equal(converted.status, 200);
+  const convertedBody = await converted.json();
+  assert.match(convertedBody.link, /\?fmt=sing-box$/);
+  assert.equal(
+    await (await readSubscription(new Request(convertedBody.link), env)).text(),
+    format(state, sub, "sing-box").body,
+  );
+  const original = await (await exportFmt("URI")).json();
+  assert.equal(new URL(original.link).search, "");
+  assert.equal(
+    await (await readSubscription(new Request(original.link), env)).text(),
+    format(state, sub, "URI").body,
+  );
+  assert.equal(
+    (await readSubscription(new Request(convertedBody.link.replace("sing-box", "bad")), env)).status,
+    404,
+  );
+});
 test("feed parsing and clients", () => {
   const { sub, state } = setup();
   assert.equal(parseFeed(b64(bytes(raw)), "x").nodes.length, 1);
