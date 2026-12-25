@@ -406,9 +406,15 @@ test("TUIC and Hysteria options survive native conversion, unknown fields never 
       raw.replace("#Test", "&future=1#未知"),
     "a",
   ).nodes;
-  const { body, warnings, skipped } = format(state, sub, "sing-box");
-  assert.equal(skipped, 1);
-  assert.match(warnings[0], /future/);
+  const { body, warnings, skipped, exported, ignored } = format(
+    state,
+    sub,
+    "sing-box",
+  );
+  assert.equal(skipped, 0);
+  assert.equal(exported, 3);
+  assert.match(warnings.join(" "), /future/);
+  assert.ok(ignored.some((x) => x.field === "future" && !x.security));
   const proxies = JSON.parse(body).outbounds;
   const t = proxies.find((p) => p.type === "tuic");
   assert.equal(t.password, "pass:x");
@@ -593,9 +599,14 @@ test("VLESS compatibility fields and TLS pins map across exporters", () => {
   assert.match(surge, /server-cert-verify-name=verify\.example\.org/);
   assert.match(surge, /client-fingerprint=chromium-155/);
   assert.match(surge, new RegExp("ech-config=" + ech));
-  assert.throws(
-    () => format(state, sub, "sing-box"),
-    (e) => e.warnings?.some((w) => w.includes("不支持证书验证名称")),
+  const sbResult = format(state, sub, "sing-box");
+  assert.equal(sbResult.exported, 1);
+  assert.match(sbResult.warnings.join(" "), /已忽略安全相关字段/);
+  assert.ok(
+    sbResult.ignored.some((x) => x.field === "vcn" && x.security),
+  );
+  assert.ok(
+    sbResult.ignored.some((x) => x.field === "ech" && x.security),
   );
   const plain = {
     ...state,
@@ -630,6 +641,85 @@ test("VLESS compatibility fields and TLS pins map across exporters", () => {
     /证书指纹格式无效/,
   );
 });
+test("production node mix exports with graceful field handling", () => {
+  const { state, sub } = setup();
+  const pin = "ab".repeat(32);
+  const uuid = crypto.randomUUID();
+  state.nodes = parseFeed(
+    [
+      "vless://" +
+        uuid +
+        "@r.example.org:443?encryption=none&flow=xtls-rprx-vision&security=reality&sni=www.example.org&fp=chrome&pbk=" +
+        "A".repeat(43) +
+        "&sid=01234567&type=tcp&headerType=none&quicSecurity=none#R",
+      "vless://" +
+        uuid +
+        "@w.example.org:443?encryption=none&security=tls&sni=w.example.org&fp=chrome&host=w.example.org&path=%2Fws&type=ws#W",
+      "vless://" +
+        uuid +
+        "@t.example.org:443?encryption=none&security=tls&sni=t.example.org&fp=chrome&type=tcp#T",
+      "hy2://pwd@h.example.org:443?mport=20000-20010&hopInterval=30&up=100&down=200&sni=h.example.org&insecure=1&pinSHA256=" +
+        pin +
+        "#H",
+      "trojan://pwd@tr.example.org:443?sni=tr.example.org&type=tcp#Trojan",
+    ].join("\n"),
+    "a",
+  ).nodes;
+  sub.ids = state.nodes.map((n) => n.uid);
+  sub.filterAds = false;
+  const run = (fmt) => format(state, sub, fmt);
+  for (const fmt of [
+    "URI",
+    "Base64",
+    "Mihomo / Clash",
+    "sing-box",
+    "Xray",
+  ]) {
+    const r = run(fmt);
+    assert.equal(r.exported, 5, fmt);
+    assert.equal(r.skipped, 0, fmt);
+    assert.doesNotMatch(r.warnings.join(" "), /未映射参数|参数组合不兼容/, fmt);
+  }
+  const stash = run("Stash");
+  assert.equal(stash.exported, 5);
+  const stashProxies = parse(stash.body).proxies;
+  assert.ok(stashProxies.find((p) => p.name === "R")["reality-opts"]);
+  const stashHy = stashProxies.find((p) => p.name === "H");
+  assert.equal(stashHy.auth, "pwd");
+  assert.equal(stashHy["up-speed"], 100);
+  assert.equal(stashHy["down-speed"], 200);
+  assert.equal(stashHy["server-cert-fingerprint"], pin);
+  const surge = run("Surge");
+  assert.equal(surge.exported, 5);
+  assert.match(surge.body, /reality-public-key=/);
+  assert.match(surge.body, /port-hopping="20000-20010"/);
+  assert.match(surge.body, /server-cert-fingerprint-sha256=/);
+  assert.doesNotMatch(surge.warnings.join(" "), /参数组合不兼容/);
+  const loon = run("Loon");
+  assert.equal(loon.exported, 5);
+  assert.match(loon.body, /public-key="/);
+  assert.match(loon.body, /short-id=01234567/);
+  assert.match(loon.body, /server-ports="20000-20010"/);
+  assert.match(loon.body, /tls-cert-sha256=/);
+  assert.doesNotMatch(loon.warnings.join(" "), /参数组合不兼容/);
+  const qx = run("Quantumult X");
+  assert.equal(qx.exported, 4);
+  assert.equal(qx.skipped, 1);
+  assert.match(qx.body, /reality-base64-pubkey=/);
+  assert.match(qx.warnings.join(" "), /Quantumult X 不支持协议 Hysteria2/);
+  assert.doesNotMatch(qx.warnings.join(" "), /参数组合不兼容/);
+  const rocket = run("Shadowrocket");
+  assert.equal(rocket.exported, 5);
+  assert.match(rocket.body, /pbk=/);
+  assert.match(rocket.body, /sid=01234567/);
+  assert.match(rocket.body, /hysteria2/);
+  assert.match(rocket.body, /auth=pwd/);
+  assert.match(rocket.warnings.join(" "), /已忽略安全相关字段/);
+  assert.ok(
+    rocket.ignored.some((x) => x.security && x.field === "证书指纹"),
+  );
+  assert.doesNotMatch(rocket.warnings.join(" "), /参数组合不兼容/);
+});
 test("Xray gRPC mode and authority map without unmapped parameters", () => {
   const { state, sub } = setup();
   const url =
@@ -642,10 +732,13 @@ test("Xray gRPC mode and authority map without unmapped parameters", () => {
   assert.equal(out.grpcSettings.serviceName, "svc");
   assert.equal(out.grpcSettings.multiMode, true);
   assert.equal(out.grpcSettings.authority, "grpc.example.org");
-  assert.throws(
-    () => format(state, sub, "Mihomo / Clash"),
-    (e) => e.warnings?.some((w) => w.includes("不支持 gRPC 多路复用")),
+  const clashResult = format(state, sub, "Mihomo / Clash");
+  assert.equal(clashResult.exported, 1);
+  assert.match(clashResult.warnings.join(" "), /已忽略当前客户端不支持的字段/);
+  assert.ok(
+    clashResult.ignored.some((x) => x.field === "gRPC multi"),
   );
+  assert.ok(clashResult.ignored.some((x) => x.field === "authority"));
 });
 test("region policy keeps its scope after turning off probes", () => {
   const { state, sub } = setup();

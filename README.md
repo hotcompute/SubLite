@@ -51,6 +51,7 @@ sudo bash install.sh
 | setup.mjs · deploy.mjs · release.mjs · schema.sql | Cloudflare 安装、升级、发布保护和 D1 初始化 |
 | server.test.mjs · cloud.test.mjs | Node 回归测试 |
 | USAGE.md · Cloudflare.md · VPS.md · QUOTA.md | 使用指南、部署说明和免费额度测算 |
+| EXPORT-CLIENTS.md | 各客户端节点参数拼接方式、能力差异和出处链接 |
 
 ## 维护
 

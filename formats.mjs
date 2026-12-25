@@ -68,13 +68,16 @@ function parsed(n, fmt) {
   const vm = d.style === "vmess";
   const net0 = take(vm ? "net" : "type", "tcp") || "tcp",
     net = net0 === "raw" ? "tcp" : net0;
-  const security = take(vm ? "tls" : "security");
+  let security = take(vm ? "tls" : "security");
   const name =
     n.name
       .replace(/[,\r\n\[\]=#;|]/g, " ")
       .trim()
       .slice(0, 100) || "节点";
   let p = { name, type, server, port };
+  Object.defineProperty(p, "ignored", { value: [], enumerable: false });
+  const ignore = (field, security = false) =>
+    p.ignored.push({ field, security });
   if (type === "hysteria2") {
     const ports = take("ports"),
       hop = take("hopInterval");
@@ -91,7 +94,7 @@ function parsed(n, fmt) {
     }
   }
   if (!port) {
-    check(type === "hysteria2");
+    check(type === "hysteria2", "缺少端口");
     p.port = Number(d.port.split(/[,-]/)[0]);
     p.ports = d.port;
   }
@@ -100,21 +103,21 @@ function parsed(n, fmt) {
     check(["auto", "stream-up", "stream-one", "packet-up"].includes(mode));
     p.xhttp = { mode, host: take("host"), path: take("path") || "/" };
   } else if (!["tcp", "ws", "grpc"].includes(net))
-    throw Error("不支持此传输方式");
+    throw Error("当前格式不支持此传输方式：" + net);
   const quicSecurity = take("quicSecurity");
   take("quicKey");
-  if (quicSecurity && quicSecurity !== "none")
-    throw Error("QUIC 参数与当前传输不匹配");
+  if (quicSecurity && quicSecurity !== "none") ignore("quicSecurity");
   const headerType = vm ? take("type") : take("headerType");
   if (headerType && headerType !== "none")
-    throw Error("不支持 headerType=" + headerType);
+    throw Error("当前格式不支持 headerType=" + headerType);
   if (
     security === "none" &&
     ["trojan", "anytls", "tuic", "hysteria2"].includes(type)
   )
     throw Error("无法禁用此协议的 TLS");
+  if (security === "xtls") security = "tls";
   if (!["", "none", "tls", "reality"].includes(security))
-    throw Error("不支持此安全模式");
+    throw Error("不支持此安全模式 " + security);
   const insecure = take("insecure");
   if (!["", "0", "1"].includes(insecure)) throw Error("证书验证参数无效");
   if (net !== "tcp" && !["vless", "vmess", "trojan"].includes(type))
@@ -138,10 +141,14 @@ function parsed(n, fmt) {
           flow === "xtls-rprx-vision" &&
             net === "tcp" &&
             ["tls", "reality"].includes(security),
+          "不支持的 VLESS 流控 " + flow,
         );
         p.flow = flow;
       }
-      check(["", "none"].includes(take("encryption")));
+      check(
+        ["", "none"].includes(take("encryption")),
+        "当前格式不支持此 VLESS 加密方式",
+      );
     }
   } else if (type === "ss") {
     p.cipher = a;
@@ -185,7 +192,7 @@ function parsed(n, fmt) {
   } else if (["http", "socks5"].includes(type)) {
     if (a) p.username = a;
     if (b) p.password = b;
-  } else throw Error("协议仅支持原始链接");
+  } else throw Error("当前格式不支持协议 " + type);
   const host = net === "ws" ? take("host") : "";
   if (net === "ws") {
     p.network = "ws";
@@ -196,15 +203,15 @@ function parsed(n, fmt) {
   }
   if (net === "grpc") {
     const mode = take("mode");
-    check(["", "gun", "multi"].includes(mode));
+    check(["", "gun", "multi"].includes(mode), "不支持的 gRPC 模式 " + mode);
     if (mode === "multi") {
-      if (fmt !== "Xray") throw Error("此格式不支持 gRPC 多路复用");
-      p.grpcMulti = true;
+      if (["Xray", "Surge"].includes(fmt)) p.grpcMulti = true;
+      else ignore("gRPC multi");
     }
     const authority = take("authority");
     if (authority) {
-      if (fmt !== "Xray") throw Error("此格式不支持 gRPC authority");
-      p.grpcAuthority = authority;
+      if (["Xray", "Surge"].includes(fmt)) p.grpcAuthority = authority;
+      else ignore("authority");
     }
     p.network = "grpc";
     const path = vm ? take("path") : "",
@@ -237,67 +244,94 @@ function parsed(n, fmt) {
       check(p.alpn.every((x) => /^[a-zA-Z\d./_-]+$/.test(x)));
     }
     if (security === "reality") {
-      check(["vless", "vmess", "trojan"].includes(type));
+      check(
+        ["vless", "vmess", "trojan"].includes(type),
+        "REALITY 仅支持 VLESS、VMess、Trojan",
+      );
       p["reality-opts"] = {
         "public-key": take("pbk"),
         "short-id": take("sid"),
       };
       const hybrid = take("support-x25519mlkem768");
       if (hybrid) {
-        check(["1", "0", "true", "false"].includes(hybrid));
-        if (fmt === "Mihomo / Clash")
+        check(
+          ["1", "0", "true", "false"].includes(hybrid),
+          "REALITY 混合密钥交换参数无效",
+        );
+        if (fmt === "Mihomo / Clash" || fmt === "Stash")
           p["reality-opts"]["support-x25519mlkem768"] = ["1", "true"].includes(
             hybrid,
           );
         else if (["1", "true"].includes(hybrid)) p.hybridHint = true;
       }
+      const spx = take("spx"),
+        pqv = take("pqv");
       if (fmt === "Xray") {
-        const spx = take("spx"),
-          pqv = take("pqv");
         if (spx) {
-          check(spx.startsWith("/") && !/%(?![0-9a-f]{2})/i.test(spx));
+          check(
+            spx.startsWith("/") && !/%(?![0-9a-f]{2})/i.test(spx),
+            "spx 参数无效",
+          );
           p.spiderX = spx;
         }
         if (pqv) {
-          check(/^[A-Za-z0-9_-]{2603}$/.test(pqv));
+          check(
+            /^[A-Za-z0-9_-]{2603}$/.test(pqv),
+            "pqv 后量子公钥长度无效",
+          );
           p.mldsa65Verify = pqv;
         }
-      } else if (opts.get("spx") === "/") take("spx");
+      } else if (fmt === "Surge") {
+        if (spx && spx !== "/") ignore("spx");
+        if (pqv) {
+          check(
+            /^[A-Za-z0-9_-]{2603}$/.test(pqv),
+            "pqv 后量子公钥长度无效",
+          );
+          p.realityVerify = pqv;
+        }
+      } else {
+        if (spx && spx !== "/") ignore("spx");
+        if (pqv) ignore("pqv", true);
+      }
       p["client-fingerprint"] = fp || "chrome";
     }
     if (security !== "reality") {
       if (pins) {
         if (fmt === "Mihomo / Clash") {
-          check(pins.length === 1, "此格式不支持多个证书指纹");
-          p.fingerprint = pins[0];
+          if (pins.length === 1) p.fingerprint = pins[0];
+          else ignore("证书指纹(多值)", true);
         } else if (fmt === "Stash") {
-          check(pins.length === 1, "此格式不支持多个证书指纹");
-          p["server-cert-fingerprint"] = pins[0];
-        } else if (fmt === "Surge") {
-          check(pins.length === 1, "此格式不支持多个证书指纹");
-          p.certPins = pins;
-        } else if (fmt === "Loon" || fmt === "Quantumult X") {
-          check(pins.length === 1, "此格式不支持多个证书指纹");
-          p.certPins = pins;
+          if (pins.length === 1) p["server-cert-fingerprint"] = pins[0];
+          else ignore("证书指纹(多值)", true);
+        } else if (["Surge", "Loon", "Quantumult X"].includes(fmt)) {
+          if (pins.length === 1) p.certPins = pins;
+          else ignore("证书指纹(多值)", true);
         } else if (fmt === "sing-box" || fmt === "Xray") {
           p.certPins = pins;
-        } else throw Error("此格式不支持证书指纹固定");
+        } else ignore("证书指纹", true);
       }
       if (vcn) {
         if (fmt === "Mihomo / Clash") p["name-cert-verify"] = vcn;
         else if (fmt === "Xray" || fmt === "Surge" || fmt === "Quantumult X")
           p.verifyName = vcn;
-        else throw Error("此格式不支持证书验证名称");
+        else ignore("vcn", true);
       }
       if (ech) {
         if (fmt === "Mihomo / Clash" || fmt === "Stash")
           p["ech-opts"] = { enable: true, config: ech };
         else if (fmt === "Xray" || fmt === "Surge") p.ech = ech;
-        else throw Error("此格式不支持 ECH");
+        else ignore("ech", true);
       }
+    } else {
+      if (pins) ignore("pcs", true);
+      if (vcn) ignore("vcn", true);
+      if (ech) ignore("ech", true);
     }
-  } else if (pins || vcn || ech) {
-    throw Error("证书参数需要启用 TLS");
+  } else {
+    if (pins) ignore("pcs", true);
+    if (vcn) ignore("vcn", true);
+    if (ech) ignore("ech", true);
   }
   if (type === "hysteria2" && opts.get("obfs")) {
     check(take("obfs") === "salamander");
@@ -306,7 +340,7 @@ function parsed(n, fmt) {
   }
   for (const key of ["remarks", "remark", "group", "region", "label", "emoji"])
     take(key);
-  for (const [k, v] of opts) if (v !== "") throw Error("未映射参数 " + k);
+  for (const [k, v] of opts) if (v !== "") ignore(k);
   return p;
 }
 function sing(p) {
@@ -406,6 +440,24 @@ function loonFingerprint(value) {
     return "default";
   throw Error("Loon 不支持此客户端指纹");
 }
+function ignoreField(p, field, security = false) {
+  if (p.ignored) p.ignored.push({ field, security });
+}
+function protocolLabel(type) {
+  return (
+    {
+      hysteria2: "Hysteria2",
+      tuic: "TUIC",
+      anytls: "AnyTLS",
+      ss: "Shadowsocks",
+      vmess: "VMess",
+      vless: "VLESS",
+      trojan: "Trojan",
+      http: "HTTP",
+      socks5: "SOCKS5",
+    }[type] || type
+  );
+}
 function ini(p, fmt) {
   const {
     type,
@@ -437,34 +489,52 @@ function ini(p, fmt) {
     fields.every(
       (s) => !/[|\r\n,\x00-\x1f;#\[\]"\\]/.test(s) && s.trim() === s,
     ),
-  );
-  check(
-    !p.plugin &&
-      !p.ports &&
-      !p.up &&
-      !p.down &&
-      !p["packet-encoding"] &&
-      !p.obfs &&
-      !p["reality-opts"] &&
-      !p["congestion-controller"] &&
-      !p["udp-relay-mode"] &&
-      !(p.verifyName && !["Surge", "Quantumult X"].includes(fmt)),
+    "节点名称或参数包含当前客户端配置不支持的字符",
   );
   const addr = server.includes(":") ? "[" + server + "]" : server;
   const ws = network === "ws",
-    tls = p.tls || type === "trojan";
+    tls =
+      p.tls ||
+      type === "trojan" ||
+      type === "hysteria2" ||
+      type === "anytls",
+    reality = p["reality-opts"];
   if (fmt === "Loon") {
+    if (type === "hysteria2") {
+      const parts = [name + " = Hysteria2", addr, port, '"' + password + '"'];
+      if (p["skip-cert-verify"]) parts.push("skip-cert-verify=true");
+      if (sni) parts.push("sni=" + sni);
+      parts.push("udp=true");
+      if (p.obfs) {
+        check(p.obfs === "salamander", "Loon 仅支持 Salamander 混淆");
+        parts.push("salamander-password=" + p["obfs-password"]);
+      }
+      if (p.ports) parts.push('server-ports="' + p.ports + '"');
+      if (p["hop-interval"]) parts.push("hop-interval=" + p["hop-interval"]);
+      if (p.down) parts.push("download-bandwidth=" + parseInt(p.down, 10));
+      if (p.up) ignoreField(p, "up");
+      if (p.certPins) parts.push("tls-cert-sha256=" + p.certPins[0]);
+      if (p.alpn) parts.push('alpn="' + p.alpn.join(",") + '"');
+      if (p["client-fingerprint"]) ignoreField(p, "客户端指纹");
+      return parts.join(",");
+    }
+    check(
+      ["tcp", "ws"].includes(network),
+      "Loon 当前格式不支持此传输方式：" + network,
+    );
     const proto = {
       ss: "Shadowsocks",
       trojan: "Trojan",
       vmess: "VMess",
       vless: "VLESS",
-      http: p.tls ? "HTTPS" : "HTTP",
+      http: tls ? "HTTPS" : "HTTP",
       socks5: "SOCKS5",
-      hysteria2: "Hysteria2",
       anytls: "AnyTLS",
     }[type];
-    check(proto);
+    if (!proto) throw Error("当前客户端不支持协议 " + protocolLabel(type));
+    if (type === "ss" && p.plugin)
+      throw Error("Loon 当前格式不支持 Shadowsocks 插件");
+    if (p["packet-encoding"]) ignoreField(p, "packet-encoding");
     const parts = [name + " = " + proto, addr, port];
     if (["vmess", "ss"].includes(type)) parts.push(cipher);
     if (["http", "socks5"].includes(type)) {
@@ -478,39 +548,72 @@ function ini(p, fmt) {
       parts.push("path=" + path);
       if (host) parts.push("host=" + host);
     }
-    if (network === "grpc")
-      parts.push("grpc-service-name=" + p["grpc-opts"]["grpc-service-name"]);
-    if (p.tls && type !== "http") parts.push("over-tls=true");
-    if (sni) parts.push("sni=" + sni);
     if (p.flow) parts.push("flow=" + p.flow);
+    if (tls && type !== "http") parts.push("over-tls=true");
+    if (sni) parts.push("sni=" + sni);
+    if (reality) {
+      if (!reality["public-key"]) throw Error("REALITY 缺少公钥");
+      parts.push('public-key="' + reality["public-key"] + '"');
+      if (reality["short-id"]) parts.push("short-id=" + reality["short-id"]);
+    }
     if (p["skip-cert-verify"]) parts.push("skip-cert-verify=true");
     if (p.certPins) parts.push("tls-cert-sha256=" + p.certPins[0]);
-    if (p["client-fingerprint"])
-      parts.push("tls-profile=" + loonFingerprint(p["client-fingerprint"]));
+    if (p["client-fingerprint"]) {
+      try {
+        parts.push(
+          "tls-profile=" + loonFingerprint(p["client-fingerprint"]),
+        );
+      } catch {
+        ignoreField(p, "客户端指纹");
+      }
+    }
     if (p.alpn) parts.push('alpn="' + p.alpn.join(",") + '"');
     return parts.join(",");
   }
-  check(!p.alpn && network !== "grpc");
   if (fmt === "Quantumult X") {
+    if (
+      !["ss", "trojan", "vmess", "vless", "http"].includes(type)
+    )
+      throw Error(
+        "Quantumult X 不支持协议 " + protocolLabel(type),
+      );
+    if (network !== "tcp" && !ws)
+      throw Error("Quantumult X 不支持此传输方式：" + network);
+    if (p.plugin)
+      throw Error("Quantumult X 当前格式不支持 Shadowsocks 插件");
+    if (p["packet-encoding"]) ignoreField(p, "packet-encoding");
+    if (p.alpn && !reality) ignoreField(p, "alpn");
+    if (p["client-fingerprint"]) ignoreField(p, "客户端指纹");
     check(
-      ["ss", "trojan", "vmess", "vless", "http"].includes(type) && !p.alterId,
+      ["ss", "trojan", "vmess", "vless", "http"].includes(type) &&
+        !p.alterId,
+      "Quantumult X 不支持此 VMess 额外 ID",
     );
     const parts = [
       (type === "ss" ? "shadowsocks" : type) + "=" + addr + ":" + port,
     ];
     if (type === "vless") parts.push("method=none");
     if (p.flow) parts.push("vless-flow=" + p.flow);
-    if (p.verifyName) parts.push("tls-verification=" + p.verifyName);
-    else if (p["skip-cert-verify"]) parts.push("tls-verification=false");
-    else if (tls || type === "trojan" || p.certPins)
-      parts.push("tls-verification=true");
-    if (p.certPins) parts.push("tls-cert-sha256=" + p.certPins[0]);
+    if (reality) {
+      if (!reality["public-key"]) throw Error("REALITY 缺少公钥");
+      parts.push("reality-base64-pubkey=" + reality["public-key"]);
+      if (reality["short-id"])
+        parts.push("reality-hex-shortid=" + reality["short-id"]);
+    } else {
+      if (p.verifyName) parts.push("tls-verification=" + p.verifyName);
+      else if (p["skip-cert-verify"]) parts.push("tls-verification=false");
+      else if (tls || type === "trojan" || p.certPins)
+        parts.push("tls-verification=true");
+      if (p.certPins) parts.push("tls-cert-sha256=" + p.certPins[0]);
+    }
     if (type === "ss" || type === "vmess") parts.push("method=" + cipher);
     if (username) parts.push("username=" + username);
     if (password || uuid) parts.push("password=" + (uuid || password));
     if (ws) {
       check(
-        ["vless", "vmess"].includes(type) && (!sni || sni === (host || server)),
+        ["vless", "vmess"].includes(type) &&
+          (!sni || sni === (host || server)),
+        "Quantumult X 的 WebSocket 要求 obfs-host 与 SNI 一致",
       );
       parts.push("obfs=" + (tls ? "wss" : "ws"), "obfs-uri=" + path);
       if (host) parts.push("obfs-host=" + host);
@@ -521,44 +624,124 @@ function ini(p, fmt) {
       parts.push("over-tls=true");
       if (sni) parts.push("tls-host=" + sni);
     }
-    return [...parts, "tag=" + name].join(", ");
+    return [...parts, "tag=" + (name || "节点")].join(", ");
   }
-  check(
-    ["ss", "trojan", "vmess", "vless", "http", "socks5"].includes(type) &&
-      !p.alterId,
-  );
+  const rocket = fmt === "Shadowrocket";
+  if (fmt !== "Surge" && !rocket)
+    throw Error("不支持的客户端格式 " + fmt);
+  if (type === "hysteria2") {
+    const parts = [name + " = hysteria2", addr, port];
+    if (rocket) {
+      parts.push("auth=" + password);
+      if (sni) parts.push("peer=" + sni);
+      if (p.obfs) {
+        parts.push("obfs=" + p.obfs);
+        if (p["obfs-password"])
+          parts.push("obfsParam=" + p["obfs-password"]);
+      }
+      if (p["skip-cert-verify"]) parts.push("allowInsecure=1");
+      if (p.alpn) parts.push("alpn=" + p.alpn.join(","));
+      if (p.ports) ignoreField(p, "ports");
+      if (p["hop-interval"]) ignoreField(p, "hop-interval");
+      if (p.up) ignoreField(p, "up");
+      if (p.down) ignoreField(p, "down");
+      return parts.join(",");
+    }
+    parts.push("password=" + password);
+    if (p["skip-cert-verify"]) parts.push("skip-cert-verify=true");
+    if (sni) parts.push("sni=" + sni);
+    if (p.down) parts.push("download-bandwidth=" + parseInt(p.down, 10));
+    if (p.up) ignoreField(p, "up");
+    if (p.ports)
+      parts.push('port-hopping="' + p.ports.split(",").join(";") + '"');
+    if (p["hop-interval"])
+      parts.push("port-hopping-interval=" + p["hop-interval"]);
+    if (p.obfs) {
+      check(p.obfs === "salamander", "Surge 仅支持 Salamander 混淆");
+      parts.push("salamander-password=" + p["obfs-password"]);
+    }
+    if (p.certPins)
+      parts.push("server-cert-fingerprint-sha256=" + p.certPins[0]);
+    if (p.alpn) parts.push('alpn="' + p.alpn.join(",") + '"');
+    if (p["client-fingerprint"]) ignoreField(p, "客户端指纹");
+    return parts.join(",");
+  }
+  const allowed = rocket
+    ? ["ss", "trojan", "vmess", "vless", "http", "socks5"]
+    : ["ss", "trojan", "vmess", "vless", "http", "socks5", "anytls"];
+  if (!allowed.includes(type))
+    throw Error(
+      "当前客户端不支持协议 " + protocolLabel(type),
+    );
+  if (type === "ss" && p.plugin)
+    throw Error(
+      (rocket ? "Shadowrocket" : "Surge") +
+        " 当前格式不支持 Shadowsocks 插件",
+    );
+  if (p["packet-encoding"]) ignoreField(p, "packet-encoding");
+  if (network === "grpc") {
+    if (rocket)
+      throw Error("Shadowrocket 当前格式不支持 gRPC 传输");
+    check(
+      ["ss", "trojan", "vmess", "vless"].includes(type),
+      "Surge 的 gRPC 仅支持 SS/Trojan/VMess/VLESS",
+    );
+  } else if (network !== "tcp" && !ws) {
+    throw Error(
+      (rocket ? "Shadowrocket" : "Surge") +
+        " 不支持此传输方式：" +
+        network,
+    );
+  }
   const parts = [
-    name + " = " + (type === "http" && tls ? "https" : type),
+    name +
+      " = " +
+      (type === "http" && tls
+        ? "https"
+        : type === "anytls"
+          ? "anytls"
+          : type),
     addr,
     port,
   ];
-  const rocket = fmt === "Shadowrocket";
+  if (type === "anytls") parts.push("password=" + password);
   if (p.flow) parts.push("flow=" + p.flow);
-  if (p["skip-cert-verify"]) parts.push("skip-cert-verify=true");
+  if (p["skip-cert-verify"]) {
+    if (rocket) parts.push("allowInsecure=1");
+    parts.push("skip-cert-verify=true");
+  }
   if (!rocket && p.certPins)
     parts.push("server-cert-fingerprint-sha256=" + p.certPins[0]);
   if (!rocket && p.verifyName)
     parts.push("server-cert-verify-name=" + p.verifyName);
   if (!rocket && p.ech) parts.push("ech-config=" + p.ech);
-  if (!rocket && p["client-fingerprint"])
-    parts.push(
-      "client-fingerprint=" + surgeFingerprint(p["client-fingerprint"]),
-    );
+  if (!rocket && p["client-fingerprint"]) {
+    try {
+      parts.push(
+        "client-fingerprint=" + surgeFingerprint(p["client-fingerprint"]),
+      );
+    } catch {
+      ignoreField(p, "客户端指纹");
+    }
+  }
   if (rocket && p["client-fingerprint"])
     parts.push("fp=" + p["client-fingerprint"]);
   if (type === "vless") {
     parts.push((rocket ? "password=" : "username=") + uuid);
-    if (tls) parts.push("tls=true");
+    if (tls && !(fmt === "Surge" && reality)) parts.push("tls=true");
   }
   if (type === "ss") parts.push("encrypt-method=" + cipher);
   if (type === "vmess") {
-    check(["auto", "aes-128-gcm", "chacha20-poly1305"].includes(cipher));
+    check(
+      ["auto", "aes-128-gcm", "chacha20-poly1305"].includes(cipher),
+      "当前格式不支持此 VMess 加密方式 " + cipher,
+    );
     parts.push("username=" + uuid, "vmess-aead=true");
     if (cipher !== "auto") parts.push("encrypt-method=" + cipher);
-    if (tls) parts.push("tls=true");
+    if (tls && !(fmt === "Surge" && reality)) parts.push("tls=true");
   }
   if (username) parts.push("username=" + username);
-  if (password) parts.push("password=" + password);
+  if (password && type !== "anytls") parts.push("password=" + password);
   if (sni) parts.push((rocket ? "peer=" : "sni=") + sni);
   if (ws && rocket) {
     parts.push("obfs=websocket", "obfs-uri=" + path);
@@ -567,7 +750,38 @@ function ini(p, fmt) {
     parts.push("ws=true", "ws-path=" + path);
     if (host) parts.push("ws-headers=Host:" + host);
   }
-  return parts.join(", ");
+  if (network === "grpc") {
+    parts.push("grpc=true");
+    parts.push(
+      "grpc-service-name=" + p["grpc-opts"]["grpc-service-name"],
+    );
+    if (p.grpcMulti) parts.push("grpc-mode=multi");
+    if (p.grpcAuthority) parts.push("grpc-authority=" + p.grpcAuthority);
+  }
+  if (reality) {
+    if (!reality["public-key"]) throw Error("REALITY 缺少公钥");
+    if (fmt === "Surge") {
+      parts.push("reality-public-key=" + reality["public-key"]);
+      if (reality["short-id"])
+        parts.push("reality-short-id=" + reality["short-id"]);
+      if (p.realityVerify)
+        parts.push("reality-mldsa65-verify=" + p.realityVerify);
+      if (p.certPins) ignoreField(p, "证书指纹", true);
+      if (p.verifyName) ignoreField(p, "vcn", true);
+      if (p.ech) ignoreField(p, "ech", true);
+    } else {
+      parts.push("pbk=" + reality["public-key"]);
+      if (reality["short-id"])
+        parts.push("sid=" + reality["short-id"]);
+    }
+  }
+  if (p.alpn) {
+    if (fmt === "Surge") parts.push('alpn="' + p.alpn.join(",") + '"');
+    else parts.push("alpn=" + p.alpn.join(","));
+  }
+  if (fmt === "Surge" && type === "anytls" && tls)
+    parts.push("tls=true");
+  return parts.join(",");
 }
 function clauses(rule) {
   const t = rule.content.trim();
@@ -857,6 +1071,7 @@ export function format(state, sub, fmt) {
       skipped: ads + strict,
       exported: nodes.length,
       warnings,
+      ignored: [],
     };
   }
   const clash = ["Mihomo / Clash", "Stash"].includes(fmt),
@@ -880,20 +1095,41 @@ export function format(state, sub, fmt) {
       "block",
       ...Object.values(names),
     ]);
+  const ignoredMap = new Map();
   for (const n of nodes) {
     try {
       const p = parsed(n, fmt),
         base = p.name;
       for (let j = 2; used.has(p.name); j++) p.name = base + " " + j;
+      if (fmt === "Stash" && p.type === "hysteria2") {
+        if (p.password !== undefined) {
+          p.auth = p.password;
+          delete p.password;
+        }
+        if (p.up) {
+          p["up-speed"] = parseInt(p.up, 10);
+          delete p.up;
+        }
+        if (p.down) {
+          p["down-speed"] = parseInt(p.down, 10);
+          delete p.down;
+        }
+      }
       const x = xr ? xOutbound(p) : undefined;
       if (!clash && !sb && !xr) ini(p, fmt);
-      if (fmt === "Stash" && p["reality-opts"])
-        throw Error("此格式未适配 Reality");
+      if (fmt === "Stash" && p["reality-opts"] && p.tls === true)
+        delete p.tls;
       if (p.hybridHint && warnings.length < 8)
         warnings.push(
           n.name.slice(0, 50) +
             "：此核心不提供 Mihomo 的混合密钥交换开关，请核对客户端支持",
         );
+      for (const item of p.ignored || []) {
+        const key = (item.security ? "security:" : "optional:") + item.field;
+        const prev = ignoredMap.get(key);
+        if (prev) prev.count++;
+        else ignoredMap.set(key, { ...item, count: 1 });
+      }
       pairs.push({ n, p, x });
       used.add(p.name);
     } catch (err) {
@@ -901,10 +1137,29 @@ export function format(state, sub, fmt) {
         warnings.push(
           n.name.slice(0, 50) +
             "：" +
-            (err.message === "invalid" ? "参数组合不兼容" : err.message),
+            (err.message && err.message !== "invalid"
+              ? err.message
+              : "缺少节点运行所需参数"),
         );
     }
   }
+  const ignored = [...ignoredMap.values()].sort((a, b) =>
+    a.field.localeCompare(b.field),
+  );
+  const securityIgnored = ignored.filter((x) => x.security);
+  const optionalIgnored = ignored.filter((x) => !x.security);
+  const label = (x) => x.field + (x.count > 1 ? "×" + x.count : "");
+  if (securityIgnored.length)
+    warnings.push(
+      "已忽略安全相关字段：" +
+        securityIgnored.map(label).join("、") +
+        "；未放宽证书验证，请确认客户端系统信任或改用支持这些字段的格式",
+    );
+  if (optionalIgnored.length)
+    warnings.push(
+      "已忽略当前客户端不支持的字段：" +
+        optionalIgnored.map(label).join("、"),
+    );
   if (!pairs.length) {
     const e = Error("empty");
     e.warnings = warnings;
@@ -1021,6 +1276,7 @@ export function format(state, sub, fmt) {
       exported,
       skipped,
       warnings,
+      ignored,
       body: JSON.stringify(xConfig(pairs, groups, rules, test), null, 2),
     };
   if (clash)
@@ -1028,6 +1284,7 @@ export function format(state, sub, fmt) {
       exported,
       skipped,
       warnings,
+      ignored,
       body:
         Object.entries({
           proxies: pairs.map((x) => x.p),
@@ -1052,6 +1309,7 @@ export function format(state, sub, fmt) {
       exported,
       skipped,
       warnings,
+      ignored,
       body: JSON.stringify(
         {
           outbounds: [
@@ -1121,6 +1379,7 @@ export function format(state, sub, fmt) {
     exported,
     skipped,
     warnings,
+    ignored,
     body: [
       qx ? "[server_local]" : "[Proxy]",
       ...lines,

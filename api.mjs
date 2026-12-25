@@ -154,7 +154,7 @@ export async function api(req, env) {
     if (u.pathname === "/api/export") {
       const sub = state?.subs.find((x) => x.id === input.id && x.enabled);
       check(sub && supported.includes(input.fmt), "format");
-      const { body, exported, skipped, warnings } = format(
+      const { body, exported, skipped, warnings, ignored } = format(
         state,
         sub,
         input.fmt,
@@ -169,7 +169,7 @@ export async function api(req, env) {
           sig +
           (input.fmt === sub.fmt ? "" : "?fmt=" + encodeURIComponent(input.fmt))
         : null;
-      return reply({ body, exported, skipped, warnings, link });
+      return reply({ body, exported, skipped, warnings, ignored, link });
     }
     return fail(404);
   } catch (e) {

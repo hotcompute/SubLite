@@ -201,13 +201,14 @@ test('source, manual selection and edit validate the final subscription without 
  assert.throws(()=>submit({...fields(),strictTLS:'on'}),/严格模式/)
  assert.equal(JSON.stringify(subs),before)
  nodes[0].url='trojan://test@example.org:443?unsupportedOption=1'
+ const mapped=SubLiteCodec.format(snapshot(),{name:'组合',id:'x',enabled:true,rule:'仅节点',fmt:'Mihomo / Clash',src:'手选组合',ids:['one']},'Mihomo / Clash')
+ assert.equal(mapped.exported,1)
+ assert.match(mapped.warnings.join(' '),/unsupportedOption/)
+ assert.ok(mapped.ignored.some(x=>x.field==='unsupportedOption'))
  compose()
- assert.throws(()=>submit({...fields(),fmt:'Mihomo / Clash'}),/未映射参数/)
- assert.equal(chosen.size,1)
- assert.equal(JSON.stringify(subs),before)
- nodes[0].url='trojan://test@example.org:443'
  submit({...fields(),fmt:'Mihomo / Clash'})
  assert.equal(subs.length,2)
+ assert.ok(subs.some(s=>s.fmt==='Mihomo / Clash'))
 })()`))
 
 test('inline edits preserve associations, URI names and subscription IDs',async()=>{

@@ -1,6 +1,6 @@
 # 从空工作区到第一条订阅
 
-[项目首页](https://github.com/hotcompute/SubLite) · [Cloudflare](https://github.com/hotcompute/SubLite/blob/main/Cloudflare.md) · [VPS](https://github.com/hotcompute/SubLite/blob/main/VPS.md)
+[项目首页](https://github.com/hotcompute/SubLite) · [Cloudflare](https://github.com/hotcompute/SubLite/blob/main/Cloudflare.md) · [VPS](https://github.com/hotcompute/SubLite/blob/main/VPS.md) · [导出格式说明](https://github.com/hotcompute/SubLite/blob/main/EXPORT-CLIENTS.md)
 
 ## 导入与更新
 
