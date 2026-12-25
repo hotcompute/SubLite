@@ -363,7 +363,6 @@ function ini(p, fmt) {
       !p.obfs &&
       !p["reality-opts"] &&
       !p["client-fingerprint"] &&
-      !p.flow &&
       !p["congestion-controller"] &&
       !p["udp-relay-mode"],
   );
@@ -399,6 +398,7 @@ function ini(p, fmt) {
       parts.push("grpc-service-name=" + p["grpc-opts"]["grpc-service-name"]);
     if (p.tls && type !== "http") parts.push("over-tls=true");
     if (sni) parts.push("sni=" + sni);
+    if (p.flow) parts.push("flow=" + p.flow);
     if (p["skip-cert-verify"]) parts.push("skip-cert-verify=true");
     if (p.alpn) parts.push('alpn="' + p.alpn.join(",") + '"');
     return parts.join(",");
@@ -412,6 +412,7 @@ function ini(p, fmt) {
       (type === "ss" ? "shadowsocks" : type) + "=" + addr + ":" + port,
     ];
     if (type === "vless") parts.push("method=none");
+    if (p.flow) parts.push("vless-flow=" + p.flow);
     if (p["skip-cert-verify"]) parts.push("tls-verification=false");
     if (type === "ss" || type === "vmess") parts.push("method=" + cipher);
     if (username) parts.push("username=" + username);
@@ -441,6 +442,7 @@ function ini(p, fmt) {
     port,
   ];
   const rocket = fmt === "Shadowrocket";
+  if (p.flow) parts.push("flow=" + p.flow);
   if (p["skip-cert-verify"]) parts.push("skip-cert-verify=true");
   if (type === "vless") {
     parts.push((rocket ? "password=" : "username=") + uuid);
@@ -665,6 +667,7 @@ function xConfig(pairs, groups, rules, test) {
 }
 
 function isNotice(name) {
+  if (/^[\s\p{P}\p{S}\uFE0F]*官[网網](?:地址|入口)?(?:\s|$)/u.test(name)) return true;
   const text = name.normalize("NFKC").replace(/[\s\u200b-\u200d\ufeff]/gu, "");
   return /^(?:[\p{P}\p{S}\uFE0F])*(?:官网(?:地址|入口)?[:：丨|→]|官網[:：丨|→]|剩余流量|流量剩余|距离下次重置|套餐到期|到期时间|订阅到期|购买套餐|续费地址|客服群[:：]|官方频道[:：]|https?:\/\/|t\.me\/)/iu.test(
     text,
@@ -683,6 +686,7 @@ export function format(state, sub, fmt) {
       return false;
     if (sub.ids ? !scoped.has(n.uid) : sub.src !== "全部" && sub.src !== n.src)
       return false;
+    if (sub.filterAds !== false && isNotice(n.name)) return true;
     const key = n.url.split("#")[0];
     if (seen.has(key)) return false;
     seen.add(key);
