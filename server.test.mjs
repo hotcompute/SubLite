@@ -72,6 +72,21 @@ async function runPanelTest(body){
  return runInNewContext(script+'\n;'+body,env)
 }
 
+async function runModalPanelTest(body){
+ const {runInNewContext}=await import('node:vm')
+ const html=readFileSync(new URL('./SubLite.html',import.meta.url),'utf8')
+ const script=html.split('<script>')[1].split('</script>')[0].replace(/startPanel\(\)\s*$/,'')
+ const form={},err={}
+ const dialog={open:true,querySelector(s){return s==='form'?form:null},showModal(){this.open=true},close(){this.open=false}}
+ const nodes={}
+ const get=s=>s==='dialog'?dialog:s==='#err'?err:(nodes[s]??={})
+ const env={assert,crypto,TextEncoder,TextDecoder,URL,URLSearchParams,atob,btoa,Blob,FormData:class{constructor(t){return Object.entries(t)}},
+   setTimeout,clearTimeout,form,dialog,err,
+   submit:values=>form.onsubmit({preventDefault(){},target:values}),
+   document:{querySelector:get,addEventListener(){}},window:{addEventListener(){}}}
+ return runInNewContext(script+'\n;'+body,env)
+}
+
 test('subscription recovery keeps identity and avoids occupied names',async()=>{
  await runPanelTest(`
  ;(async()=>{
@@ -215,3 +230,247 @@ test('inline edits preserve associations, URI names and subscription IDs',async(
  assert.equal(nodes[0].uid,uid)
  `)
 })
+test('deletion uses stable identity and rolls back failed saves for subscriptions, nodes and sources',async()=>{
+ await runModalPanelTest(`
+ ;(async()=>{
+  cloud=true;toast=()=>{};go=()=>{};render=()=>{};note=()=>{}
+  let mode='offline',server=null,rev=0,posts=0,saves=0
+  revision=0;locked=false;lastSaved=''
+  callAPI=async(k,v)=>{
+   if(k==='state'&&v){
+    posts++
+    if(mode==='offline')throw Error('offline')
+    server=JSON.parse(JSON.stringify(v.state));rev++;saves++;return {revision:rev}
+   }
+   if(k==='state'){if(mode==='offline')throw Error('offline');return {state:server,revision:rev}}
+  }
+  const names=()=>subs.map(s=>s.name).join(',')
+  function reset(list){subs=list;mode='offline';server=null;rev=0;posts=0;saves=0;revision=0;locked=false;err.textContent='';lastSaved=JSON.stringify(snapshot())}
+  const A={id:'sub-a',name:'A',enabled:true,fmt:'URI',rule:'仅节点',src:'手选组合'}
+  const B={id:'sub-b',name:'B',enabled:true,fmt:'URI',rule:'仅节点',src:'手选组合'}
+  const C={id:'sub-c',name:'C',enabled:true,fmt:'URI',rule:'仅节点',src:'手选组合'}
+  for(const [index,left] of [[0,'B,C'],[1,'A,C'],[2,'A,B']]){
+   reset([{...A},{...B},{...C}])
+   removeItem(3,index)
+   await submit({})
+   assert.equal(err.textContent,'offline')
+   assert.equal(names(),'A,B,C')
+   assert.equal(saves,0)
+   mode='ok'
+   await submit({})
+   assert.equal(names(),left)
+   assert.equal(saves,1)
+   assert.equal(server.subs.map(s=>s.name).join(','),left)
+   assert.equal(dialog.open,false)
+  }
+  reset([{...A},{...B},{...C}])
+  removeItem(3,1);await submit({});assert.equal(names(),'A,B,C');assert.equal(saves,0)
+  dialog.close()
+  reset([{...A},{...B},{...C}])
+  removeItem(3,1);mode='ok'
+  const p1=submit({}),p2=submit({});await p1;await p2
+  assert.equal(posts,1);assert.equal(saves,1);assert.equal(names(),'A,C')
+  await submit({});assert.equal(posts,1);assert.equal(saves,1);assert.equal(names(),'A,C')
+  const N=i=>({uid:'n'+i,name:'N'+i,src:'S',type:'TROJAN',url:'trojan://p@'+i+'.example.org:443#N'+i,ok:null})
+  nodes=[N(1),N(2),N(3)]
+  subs=[{id:'sub-1',name:'One',enabled:true,fmt:'URI',rule:'仅节点',src:'S',ids:['n1','n3']},{id:'sub-2',name:'Two',enabled:true,fmt:'URI',rule:'仅节点',src:'手选组合',ids:['n2']}]
+  const subsBefore=JSON.stringify(subs),n1=nodes[0],n3=nodes[2]
+  reset(subs)
+  removeItem(2,1);await submit({});assert.equal(nodes.map(n=>n.name).join(','),'N1,N2,N3')
+  mode='ok';await submit({});assert.equal(nodes.map(n=>n.name).join(','),'N1,N3')
+  assert.equal(JSON.stringify(subs),subsBefore)
+  assert.equal(nodes[0],n1);assert.equal(nodes[1],n3)
+  assert.equal(server.nodes.map(n=>n.uid).join(','),'n1,n3')
+  sources=[{name:'S1',enabled:true,mode:'manual',url:'',cycle:'跟随全局'},{name:'S2',enabled:true,mode:'manual',url:'',cycle:'跟随全局'},{name:'S3',enabled:true,mode:'manual',url:'',cycle:'跟随全局'}]
+  nodes=[{...N(1),src:'S1'},{...N(2),src:'S2'},{...N(3),src:'S3'}]
+  subs=[{id:'sub-x',name:'Keep',enabled:true,fmt:'URI',rule:'仅节点',src:'手选组合',ids:['n1','n3']},{id:'sub-y',name:'Other',enabled:true,fmt:'URI',rule:'仅节点',src:'S2',ids:['n2']}]
+  const subsRef=subs[0],subsJson=JSON.stringify(subs),s1=sources[0],s3=sources[2],node1=nodes[0],node3=nodes[2]
+  reset(subs)
+  deleteSource(1);await submit({})
+  assert.equal(err.textContent,'offline')
+  assert.equal(sources.map(s=>s.name).join(','),'S1,S2,S3')
+  assert.equal(nodes.map(n=>n.uid).join(','),'n1,n2,n3')
+  mode='ok';await submit({})
+  assert.equal(sources.map(s=>s.name).join(','),'S1,S3')
+  assert.equal(nodes.map(n=>n.uid).join(','),'n1,n3')
+  assert.equal(JSON.stringify(subs),subsJson)
+  assert.equal(subs[0],subsRef);assert.equal(sources[0],s1);assert.equal(sources[1],s3);assert.equal(nodes[0],node1);assert.equal(nodes[1],node3)
+  assert.equal(server.sources.map(s=>s.name).join(','),'S1,S3')
+ })()`)
+})
+
+test('interrupted saves reconcile lost responses and stop on conflicting revisions',async()=>{
+ await runModalPanelTest(`
+ ;(async()=>{
+  cloud=true;toast=()=>{};go=()=>{};render=()=>{};note=()=>{}
+  let scenario='ok',server=null,rev=0,posts=0,saves=0,getFail=false
+  revision=0;locked=false;lastSaved=''
+  callAPI=async(k,v)=>{
+   if(k==='state'&&v){
+    posts++
+    if(v.revision!==rev){const e=Error('云端已有新版本，请先下载备份再刷新。');e.status=409;locked=true;throw e}
+    if(scenario==='lost-getfail'){server=JSON.parse(JSON.stringify(v.state));rev++;saves++;scenario='ok';getFail=true;throw Error('timeout')}
+    if(scenario==='lost'){server=JSON.parse(JSON.stringify(v.state));rev++;saves++;scenario='ok';throw Error('timeout')}
+    server=JSON.parse(JSON.stringify(v.state));rev++;saves++;return {revision:rev}
+   }
+   if(k==='state'){
+    if(getFail){getFail=false;throw Error('offline')}
+    if(scenario==='offline')throw Error('offline')
+    return {state:server,revision:rev}
+   }
+  }
+  const A={id:'sub-a',name:'A',enabled:true,fmt:'URI',rule:'仅节点',src:'手选组合'}
+  const B={id:'sub-b',name:'B',enabled:true,fmt:'URI',rule:'仅节点',src:'手选组合'}
+  const reset=()=>{subs=[{...A},{...B}];revision=0;locked=false;server=null;rev=0;posts=0;saves=0;getFail=false;err.textContent='';lastSaved=JSON.stringify(snapshot())}
+  scenario='lost';reset();removeItem(3,0);await submit({})
+  assert.equal(err.textContent,'');assert.equal(saves,1);assert.equal(dialog.open,false)
+  assert.equal(subs.map(s=>s.name).join(','),'B');assert.equal(revision,1);assert.equal(lastSaved,JSON.stringify(snapshot()));assert.equal(locked,false)
+  scenario='lost-getfail';reset();removeItem(3,0);await submit({})
+  assert.equal(err.textContent,'timeout')
+  assert.equal(subs.map(s=>s.name).join(','),'A,B');assert.equal(saves,1);assert.equal(revision,0);assert.equal(posts,1)
+  await submit({})
+  assert.equal(err.textContent,'');assert.equal(saves,1);assert.equal(posts,2)
+  assert.equal(subs.map(s=>s.name).join(','),'B');assert.equal(revision,1);assert.equal(locked,false);assert.equal(dialog.open,false)
+  scenario='ok';reset();revision=0;server={...JSON.parse(JSON.stringify(snapshot())),period:'每周'};rev=2
+  removeItem(3,0);await submit({})
+  assert.match(err.textContent,/云端已有新版本/)
+  assert.equal(subs.map(s=>s.name).join(','),'A,B');assert.equal(server.period,'每周');assert.equal(saves,0);assert.equal(posts,1);assert.equal(locked,true)
+ })()`)
+})
+
+test('failed modal saves roll back plan, rules, templates and keep committed inline edits',async()=>{
+ await runModalPanelTest(`
+ ;(async()=>{
+  cloud=true;toast=()=>{};go=()=>{};render=()=>{};note=()=>{}
+  let fail=true,saved=[],rev=0
+  revision=0;lastSaved=''
+  callAPI=async(k,v)=>{
+   if(k==='state'&&v){if(fail)throw Error('offline');saved.push(JSON.parse(JSON.stringify(v.state)));rev++;return {revision:rev}}
+   if(k==='state'){if(fail)throw Error('offline');return {state:saved.at(-1)??null,revision:rev}}
+  }
+  const reset=()=>{fail=true;saved=[];rev=0;revision=0;locked=false;period='每天';at='04:00';zoneOffset=-480;sources=[{name:'S1',enabled:true,mode:'manual',url:'',cycle:'跟随全局'},{name:'S2',enabled:true,mode:'manual',url:'',cycle:'1 小时'}];rules=['智能分流','全局代理','仅节点','我的模板'];templates=['a','b','c','old'];subs=[{id:'sub-a',name:'A',enabled:true,fmt:'URI',rule:'我的模板',src:'手选组合'},{id:'sub-b',name:'B',enabled:true,fmt:'URI',rule:'全局代理',src:'手选组合'}];err.textContent='';dialog.open=true;lastSaved=JSON.stringify(snapshot())}
+  reset()
+  plan();await submit({period:'每 6 小时',at:'08:30',all:'on'})
+  assert.equal(err.textContent,'offline')
+  assert.equal(period,'每天');assert.equal(at,'04:00');assert.equal(zoneOffset,-480)
+  assert.equal(sources.map(s=>s.cycle).join(','),'跟随全局,1 小时')
+  dialog.close()
+  fail=false
+  rename('sub',0,'原位草稿')
+  editRule(3);await submit({name:'新模板',text:'new'})
+  assert.equal(err.textContent,'')
+  assert.equal(saved.length,1)
+  assert.equal(saved[0].period,'每天');assert.equal(saved[0].at,'04:00');assert.equal(saved[0].offset,-480)
+  assert.equal(saved[0].sources.map(s=>s.cycle).join(','),'跟随全局,1 小时')
+  assert.equal(saved[0].subs[0].name,'原位草稿')
+  assert.equal(subs[0].name,'原位草稿')
+  assert.equal(rules[3],'新模板');assert.equal(templates[3],'new')
+  assert.equal(subs[0].rule,'新模板');assert.equal(subs[1].rule,'全局代理')
+  const before=JSON.stringify({rules,templates,subs})
+  fail=true
+  editRule(3);await submit({name:'坏名字',text:'bad'})
+  assert.equal(err.textContent,'offline')
+  assert.equal(JSON.stringify({rules,templates,subs}),before)
+  dialog.close();err.textContent=''
+  plan();await submit({period:'仅手动',at:'23:00'})
+  assert.equal(period,'每天');assert.equal(at,'04:00')
+ })()`)
+})
+
+test('failed manual selection edit restores selection state and references',async()=>{
+ await runModalPanelTest(`
+ ;(async()=>{
+  cloud=true;toast=()=>{};go=()=>{};render=()=>{};note=()=>{};rulePicker=()=>{};readRoutes=()=>[]
+  revision=0;lastSaved='';locked=false
+  callAPI=async(k,v)=>{if(k==='state')throw Error('offline')}
+  nodes=[{uid:'n1',name:'N1',type:'TROJAN',src:'S',url:'trojan://a@example.org:443',ok:true},{uid:'n2',name:'N2',type:'TROJAN',src:'S',url:'trojan://b@example.org:443',ok:true}]
+  sources=[{name:'S',enabled:true}]
+  const sub={id:'sub-1',name:'组合',enabled:true,fmt:'URI',rule:'仅节点',src:'手选组合',ids:['n1']}
+  subs=[sub];editCombo=sub;chosen=new Set(['n2']);lastSaved=JSON.stringify(snapshot());err.textContent=''
+  compose();await submit({name:'改名',enabled:'on',fmt:'URI',rule:'仅节点',filterAds:'on'})
+  assert.equal(err.textContent,'offline')
+  assert.equal(editCombo,sub);assert.equal(sub.name,'组合');assert.equal(sub.ids.join(),'n1')
+  assert.equal([...chosen].join(),'n2')
+  dialog.close();editCombo=null;chosen.clear();chosen.add('n1');lastSaved=JSON.stringify(snapshot())
+  const before=subs.length;compose();await submit({name:'新组合',enabled:'on',fmt:'URI',rule:'仅节点',filterAds:'on'})
+  assert.equal(subs.length,before);assert.equal(chosen.has('n1'),true);assert.equal(editCombo,null)
+ })()`)
+})
+
+test('template editor shares rule name validation and keeps subscription references',async()=>{
+ await runModalPanelTest(`
+ ;(async()=>{
+  cloud=true;toast=()=>{};go=()=>{};render=()=>{};note=()=>{}
+  let saved=[],rev=0;revision=0;lastSaved=''
+  callAPI=async(k,v)=>{
+   if(k==='state'&&v){saved.push(JSON.parse(JSON.stringify(v.state)));rev++;return {revision:rev}}
+   if(k==='state')return {state:saved.at(-1)??null,revision:rev}
+  }
+  rules=['智能分流','全局代理','仅节点','我的模板'];templates=['a','b','c','old']
+  subs=[{id:'sub-a',name:'A',enabled:true,fmt:'URI',rule:'我的模板',src:'手选组合'},{id:'sub-b',name:'B',enabled:true,fmt:'URI',rule:'全局代理',src:'手选组合'}]
+  nodes=[];sources=[];err.textContent='';lastSaved=JSON.stringify(snapshot())
+  const original=JSON.stringify({rules,templates,subs})
+  editRule(0);await submit({name:'仅节点',text:'x'})
+  assert.match(err.textContent,/名称已存在/)
+  editRule(0);await submit({name:'新名称',text:'x'})
+  assert.match(err.textContent,/预置模板不可改名/)
+  editRule(3);await submit({name:'  仅节点  ',text:'x'})
+  assert.match(err.textContent,/名称已存在/)
+  editRule(3);await submit({name:'   ',text:'x'})
+  assert.match(err.textContent,/请填写有效名称/)
+  editRule(3);await submit({name:'x'.repeat(513),text:'x'})
+  assert.match(err.textContent,/请填写有效名称/)
+  editRule(3);await submit({name:'bad'+String.fromCharCode(1)+'name',text:'x'})
+  assert.match(err.textContent,/请填写有效名称/)
+  assert.equal(saved.length,0)
+  assert.equal(JSON.stringify({rules,templates,subs}),original)
+  dialog.close()
+  editRule(3);await submit({name:'  新模板  ',text:'new'})
+  assert.equal(err.textContent,'')
+  assert.equal(rules[3],'新模板');assert.equal(templates[3],'new')
+  assert.equal(subs[0].rule,'新模板');assert.equal(subs[1].rule,'全局代理');assert.equal(subs[0].id,'sub-a')
+  assert.equal(saved.at(-1).rules[3],'新模板');assert.equal(saved.at(-1).subs[0].rule,'新模板')
+  editRule(0);await submit({name:' 智能分流 ',text:'preset text'})
+  assert.equal(err.textContent,'')
+  assert.equal(rules[0],'智能分流');assert.equal(templates[0],'preset text')
+  rules.push('仅节点');templates.push('dup');lastSaved=JSON.stringify(snapshot())
+  editRule(rules.length-1);await submit({name:'仅节点',text:'edited dup'})
+  assert.equal(err.textContent,'')
+  assert.equal(templates.at(-1),'edited dup')
+  assert.equal(rules.filter(x=>x==='仅节点').length,2)
+  assert.equal(subs[0].rule,'新模板')
+ })()`)
+})
+
+test('legacy manual selections distinguish missing UIDs, disabled sources, node state and notice filtering',()=>runPanelTest(`
+(async()=>{
+ const original={id:'legacy-id',name:'旧手选',ids:['gone'],enabled:true,fmt:'URI',rule:'仅节点',src:'手选组合'}
+ nodes=[{uid:'live',name:'HK 01',type:'TROJAN',src:'A',url:'trojan://a@example.org:443',ok:true}]
+ sources=[{name:'A',enabled:true}]
+ assert.match(subscriptionRow(original,0).join(''),/无可用节点/)
+ assert.equal(SubLiteCodec.selectNodes({nodes,sources},original,false).nodes.length,0)
+ const matched={...original,ids:['live']}
+ assert.equal(SubLiteCodec.selectNodes({nodes,sources},matched,false).nodes.length,1)
+ sources[0].enabled=false
+ assert.equal(SubLiteCodec.selectNodes({nodes,sources},matched,false).nodes.length,0)
+ assert.match(subscriptionRow(matched,0).join(''),/无可用节点/)
+ sources[0].enabled=true
+ nodes[0].ok=false
+ assert.equal(SubLiteCodec.selectNodes({nodes,sources},matched,false).nodes.length,0)
+ nodes[0].ok=true;nodes[0].name='官网 示例'
+ assert.equal(SubLiteCodec.selectNodes({nodes,sources},matched,false).nodes.length,0)
+ assert.match(subscriptionRow(matched,0).join(''),/无可用节点/)
+ matched.filterAds=false
+ assert.equal(SubLiteCodec.selectNodes({nodes,sources},matched,false).nodes.length,1)
+ const n=nodes[0];n.name='HK 本地';const d=SubLiteCodec.parseNode(n.url);d.name=n.name;n.url=SubLiteCodec.encodeNode(d);n.originalKey=SubLiteCodec.nodeKey('trojan://a@example.org:443#HK 01')
+ const state={nodes:[n]};SubLiteCodec.mergeFeed(state,{name:'A'},SubLiteCodec.parseFeed('trojan://a@example.org:443#HK 01','A'))
+ assert.equal(state.nodes.length,1);assert.equal(state.nodes[0].uid,'live');assert.equal(state.nodes[0].name,'HK 本地')
+ nodes=[{uid:'new',name:'新节点',type:'TROJAN',src:'A',url:'trojan://b@example.org:443',ok:true}]
+ sources=[{name:'A',enabled:true}]
+ const before=original.id
+ let submitted;go=()=>{};modal=(t,h,save)=>{submitted=save};rulePicker=()=>{};readRoutes=()=>[];share=()=>{}
+ subs=[original];reselect(0);assert.equal(chosen.size,0);chosen.add('new');compose()
+ submitted({name:original.name,enabled:'on',fmt:'URI',rule:'仅节点',filterAds:'on'})
+ assert.equal(original.id,before);assert.equal(original.ids.join(),'new')
+ assert.match(subscriptionRow(original,0).join(''),/>导出</)
+})()`))
