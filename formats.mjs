@@ -674,13 +674,12 @@ function isNotice(name) {
   );
 }
 
-export function format(state, sub, fmt) {
-  check(supported.includes(fmt), "format");
+export function selectNodes(state, sub, inspectTLS = true) {
   const scoped = new Set(sub.ids || []),
     seen = new Set();
   const candidates = state.nodes.filter((n) => {
     if (
-      n.ok === false ||
+      !n.url || n.ok === false ||
       state.sources.some((a) => a.name === n.src && !a.enabled)
     )
       return false;
@@ -692,9 +691,7 @@ export function format(state, sub, fmt) {
     seen.add(key);
     return true;
   });
-  check(candidates.length, "empty");
-  const warnings = [],
-    flagged = new Set();
+  const flagged = new Set();
   let ads = 0,
     strict = 0;
   const nodes = candidates.filter((n) => {
@@ -702,6 +699,7 @@ export function format(state, sub, fmt) {
       ads++;
       return false;
     }
+    if (!inspectTLS && !sub.strictTLS) return true;
     try {
       if (canonicalParams(parseNode(n.url)).insecure === "1") {
         if (sub.strictTLS) {
@@ -715,6 +713,14 @@ export function format(state, sub, fmt) {
     }
     return true;
   });
+  return { candidates, nodes, flagged, ads, strict };
+}
+
+export function format(state, sub, fmt) {
+  check(supported.includes(fmt), "format");
+  const { candidates, nodes, flagged, ads, strict } = selectNodes(state, sub);
+  check(candidates.length, "empty");
+  const warnings = [];
   if (ads)
     warnings.push(
       "按名称过滤 " + ads + " 条机场公告或广告，可在订阅设置中关闭",

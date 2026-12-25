@@ -62,3 +62,63 @@ test('TLS provenance, safe filtering and client-specific VLESS export',async()=>
   else if(!['Base64','URI'].includes(fmt))assert.match(r.body,/skip-cert-verify=true/)
  }
 })
+
+test('subscription recovery keeps identity and avoids occupied names',async()=>{
+ const {runInNewContext}=await import('node:vm')
+ const html=readFileSync(new URL('./SubLite.html',import.meta.url),'utf8')
+ const script=html.split('<script>')[1].split('</script>')[0].replace(/startPanel\(\)\s*$/,'')
+ const env={assert,crypto,TextEncoder,TextDecoder,URL,URLSearchParams,atob,btoa,
+   document:{querySelector(){return {}},addEventListener(){}},window:{addEventListener(){}}}
+ await runInNewContext(script+`
+ ;(async()=>{
+   const original={name:'快速订阅 2',id:crypto.randomUUID(),ids:['missing'],enabled:true,fmt:'URI',rule:'仅节点',src:'手选组合'}
+   const id=original.id
+   subs=[original,{name:'快速订阅 1 ',enabled:false},{name:'我的组合 1'}]
+   assert.equal(nextSubName('快速订阅',subs),'快速订阅 3')
+   assert.equal(nextSubName('我的组合',subs),'我的组合 2')
+   subs.splice(1,1)
+   assert.equal(nextSubName('快速订阅',subs),'快速订阅 1')
+   nodes=[{name:'新节点',type:'trojan',src:'手动',uid:'new',url:'trojan://test@example.org:443',ok:true}]
+   const row=subscriptionRow(original,0).join('')
+   assert.match(row,/无可用节点/)
+   assert.match(row,/重新选择节点/)
+   assert.ok(!row.includes('>导出<'))
+   let submit
+   go=i=>{page=i}
+   modal=(title,body,save)=>{submit=save}
+   rulePicker=()=>{}
+   readRoutes=()=>[]
+   reselect(0)
+   assert.equal(page,2)
+   assert.equal(mode,'live')
+   assert.equal(chosen.size,0)
+   assert.equal(original.ids[0],'missing')
+   chosen.add('new')
+   compose()
+   submit({name:original.name,enabled:'on',fmt:'URI',rule:'仅节点',filterAds:'on'})
+   assert.equal(original.id,id)
+   assert.equal(subs.length,2)
+   assert.equal(original.ids.join(),'new')
+   assert.match(subscriptionRow(original,0).join(''),/>导出</)
+   nodes[0].ok=false
+   assert.match(subscriptionRow(original,0).join(''),/无可用节点/)
+   nodes[0].ok=null
+   sources=[{name:'手动',enabled:false}]
+   assert.match(subscriptionRow(original,0).join(''),/无可用节点/)
+   sources=[]
+   nodes[0].name='官网 示例'
+   assert.match(subscriptionRow(original,0).join(''),/无可用节点/)
+   original.filterAds=false
+   assert.match(subscriptionRow(original,0).join(''),/>导出</)
+   nodes[0].name='新节点'
+   page=3
+   share=()=>{}
+   preferred='Base64'
+   await quick()
+   assert.equal(subs[0].name,'快速订阅 1')
+   const saved=subs[0].id
+   await quick()
+   assert.equal(subs.length,3)
+   assert.equal(subs[0].id,saved)
+ })()`,env)
+})
