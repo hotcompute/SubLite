@@ -127,6 +127,11 @@ function verify(n) {
     bad("Reality 短 ID 格式无效");
   if (q.aid && !/^\d+$/.test(q.aid)) bad("额外 ID 必须是非负整数");
   if (q.obfs === "salamander" && !q["obfs-password"]) bad("缺少混淆密码");
+  if (q.pcs) {
+    const list = q.pcs.split(",").map((x) => x.trim().replaceAll(":", ""));
+    if (!list.length || list.some((x) => !/^[a-f0-9]{64}$/i.test(x)))
+      bad("证书指纹格式无效");
+  }
   if (n.style === "ssr" && (!q.protocol || !q.obfs))
     bad("缺少 SSR 协议或混淆方式");
   return n;
@@ -150,6 +155,13 @@ export function canonicalParams(n) {
     "insecure allowInsecure allow_insecure skip-cert-verify skip_cert_verify",
     "congestion_control congestion-controller congestion-control",
     "udp_relay_mode udp-relay-mode",
+    "pcs certSha cert-sha cert_sha pinSHA256 pin-sha256 pin_sha256",
+    "vcn verifyPeerCertByName verify_peer_cert_by_name",
+    "ech echConfigList ech_config_list",
+    "quicSecurity quic_security quic-security",
+    "quicKey key quic_key",
+    "headerType header_type header-type",
+    "authority grpcAuthority grpc_authority",
     ...(hy
       ? [
           "ports mport server_ports",

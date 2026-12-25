@@ -37,6 +37,20 @@ const names = {
   China: "国内网站",
 };
 const testURL = "https://www.gstatic.com/generate_204";
+function certificateHashes(value) {
+  const list = String(value)
+    .split(",")
+    .map((x) => x.trim().replaceAll(":", ""))
+    .filter(Boolean);
+  check(
+    list.length > 0 && list.every((x) => /^[a-f0-9]{64}$/i.test(x)),
+    "证书指纹格式无效",
+  );
+  return list.map((x) => x.toLowerCase());
+}
+function certificateBase64(hex) {
+  return b64(Uint8Array.from(hex.match(/../g), (x) => parseInt(x, 16)));
+}
 function parsed(n, fmt) {
   const d = parseNode(n.url);
   const a = d.user,
@@ -87,6 +101,13 @@ function parsed(n, fmt) {
     p.xhttp = { mode, host: take("host"), path: take("path") || "/" };
   } else if (!["tcp", "ws", "grpc"].includes(net))
     throw Error("不支持此传输方式");
+  const quicSecurity = take("quicSecurity");
+  take("quicKey");
+  if (quicSecurity && quicSecurity !== "none")
+    throw Error("QUIC 参数与当前传输不匹配");
+  const headerType = vm ? take("type") : take("headerType");
+  if (headerType && headerType !== "none")
+    throw Error("不支持 headerType=" + headerType);
   if (
     security === "none" &&
     ["trojan", "anytls", "tuic", "hysteria2"].includes(type)
@@ -101,10 +122,7 @@ function parsed(n, fmt) {
   if (["vless", "vmess"].includes(type)) {
     p.uuid = a;
     p.network = net;
-    if (vm) {
-      take("v");
-      check(["", "none"].includes(take("type")));
-    }
+    if (vm) take("v");
     if (type === "vmess") {
       p.alterId = +take("aid");
       p.cipher = take("scy") || take("encryption") || "auto";
@@ -124,7 +142,6 @@ function parsed(n, fmt) {
         p.flow = flow;
       }
       check(["", "none"].includes(take("encryption")));
-      check(["", "none"].includes(take("headerType")));
     }
   } else if (type === "ss") {
     p.cipher = a;
@@ -178,13 +195,25 @@ function parsed(n, fmt) {
     };
   }
   if (net === "grpc") {
-    check(["", "gun"].includes(take("mode")));
+    const mode = take("mode");
+    check(["", "gun", "multi"].includes(mode));
+    if (mode === "multi") {
+      if (fmt !== "Xray") throw Error("此格式不支持 gRPC 多路复用");
+      p.grpcMulti = true;
+    }
+    const authority = take("authority");
+    if (authority) {
+      if (fmt !== "Xray") throw Error("此格式不支持 gRPC authority");
+      p.grpcAuthority = authority;
+    }
     p.network = "grpc";
     const path = vm ? take("path") : "",
       svc = take("serviceName");
     if (path && svc && path !== svc) throw Error("服务名冲突");
     p["grpc-opts"] = { "grpc-service-name": svc || path };
   }
+  const pcs = take("pcs"), vcn = take("vcn"), ech = take("ech");
+  const pins = pcs ? certificateHashes(pcs) : null;
   if (
     security === "tls" ||
     security === "reality" ||
@@ -236,15 +265,39 @@ function parsed(n, fmt) {
       } else if (opts.get("spx") === "/") take("spx");
       p["client-fingerprint"] = fp || "chrome";
     }
-  }
-  if (
-    type === "hysteria2" &&
-    fmt === "Mihomo / Clash" &&
-    opts.get("pinSHA256")
-  ) {
-    const pin = take("pinSHA256").replaceAll(":", "");
-    check(/^[a-f0-9]{64}$/i.test(pin));
-    p.fingerprint = pin;
+    if (security !== "reality") {
+      if (pins) {
+        if (fmt === "Mihomo / Clash") {
+          check(pins.length === 1, "此格式不支持多个证书指纹");
+          p.fingerprint = pins[0];
+        } else if (fmt === "Stash") {
+          check(pins.length === 1, "此格式不支持多个证书指纹");
+          p["server-cert-fingerprint"] = pins[0];
+        } else if (fmt === "Surge") {
+          check(pins.length === 1, "此格式不支持多个证书指纹");
+          p.certPins = pins;
+        } else if (fmt === "Loon" || fmt === "Quantumult X") {
+          check(pins.length === 1, "此格式不支持多个证书指纹");
+          p.certPins = pins;
+        } else if (fmt === "sing-box" || fmt === "Xray") {
+          p.certPins = pins;
+        } else throw Error("此格式不支持证书指纹固定");
+      }
+      if (vcn) {
+        if (fmt === "Mihomo / Clash") p["name-cert-verify"] = vcn;
+        else if (fmt === "Xray" || fmt === "Surge" || fmt === "Quantumult X")
+          p.verifyName = vcn;
+        else throw Error("此格式不支持证书验证名称");
+      }
+      if (ech) {
+        if (fmt === "Mihomo / Clash" || fmt === "Stash")
+          p["ech-opts"] = { enable: true, config: ech };
+        else if (fmt === "Xray" || fmt === "Surge") p.ech = ech;
+        else throw Error("此格式不支持 ECH");
+      }
+    }
+  } else if (pins || vcn || ech) {
+    throw Error("证书参数需要启用 TLS");
   }
   if (type === "hysteria2" && opts.get("obfs")) {
     check(take("obfs") === "salamander");
@@ -290,6 +343,8 @@ function sing(p) {
       server_name: p.servername || p.sni || p.server,
       alpn: p.alpn,
     };
+    if (p.certPins)
+      v.tls.certificate_sha256 = p.certPins.map(certificateBase64);
     if (p["client-fingerprint"])
       v.tls.utls = { enabled: true, fingerprint: p["client-fingerprint"] };
     const r = p["reality-opts"];
@@ -321,6 +376,35 @@ function sing(p) {
       service_name: p["grpc-opts"]["grpc-service-name"],
     };
   return v;
+}
+function surgeFingerprint(value) {
+  const fp = String(value).toLowerCase().trim().replace(/^hello/, "");
+  const base = fp.replace(/[\d_]+$/, "");
+  if (["auto", "apple-26", "chromium-155", "none"].includes(fp)) return fp;
+  if (["chrome", "edge", "android", "360", "qq"].includes(base))
+    return "chromium-155";
+  if (["safari", "ios"].includes(base)) return "apple-26";
+  if (
+    ["firefox", "golang", "random", "randomized", "randomizedalpn", "randomizednoalpn"].includes(
+      base,
+    )
+  )
+    return "auto";
+  throw Error("Surge 不支持此客户端指纹");
+}
+function loonFingerprint(value) {
+  const fp = String(value).toLowerCase().trim();
+  if (
+    ["global", "default", "safari-ios18", "safari-ios-26", "chrome", "chrome147"].includes(
+      fp,
+    )
+  )
+    return fp;
+  if (["chrome", "edge", "android", "360", "qq"].includes(fp)) return "chrome";
+  if (["safari", "ios"].includes(fp)) return "safari-ios-26";
+  if (["firefox", "golang", "random", "randomized"].includes(fp))
+    return "default";
+  throw Error("Loon 不支持此客户端指纹");
 }
 function ini(p, fmt) {
   const {
@@ -362,9 +446,9 @@ function ini(p, fmt) {
       !p["packet-encoding"] &&
       !p.obfs &&
       !p["reality-opts"] &&
-      !p["client-fingerprint"] &&
       !p["congestion-controller"] &&
-      !p["udp-relay-mode"],
+      !p["udp-relay-mode"] &&
+      !(p.verifyName && !["Surge", "Quantumult X"].includes(fmt)),
   );
   const addr = server.includes(":") ? "[" + server + "]" : server;
   const ws = network === "ws",
@@ -400,6 +484,9 @@ function ini(p, fmt) {
     if (sni) parts.push("sni=" + sni);
     if (p.flow) parts.push("flow=" + p.flow);
     if (p["skip-cert-verify"]) parts.push("skip-cert-verify=true");
+    if (p.certPins) parts.push("tls-cert-sha256=" + p.certPins[0]);
+    if (p["client-fingerprint"])
+      parts.push("tls-profile=" + loonFingerprint(p["client-fingerprint"]));
     if (p.alpn) parts.push('alpn="' + p.alpn.join(",") + '"');
     return parts.join(",");
   }
@@ -413,7 +500,11 @@ function ini(p, fmt) {
     ];
     if (type === "vless") parts.push("method=none");
     if (p.flow) parts.push("vless-flow=" + p.flow);
-    if (p["skip-cert-verify"]) parts.push("tls-verification=false");
+    if (p.verifyName) parts.push("tls-verification=" + p.verifyName);
+    else if (p["skip-cert-verify"]) parts.push("tls-verification=false");
+    else if (tls || type === "trojan" || p.certPins)
+      parts.push("tls-verification=true");
+    if (p.certPins) parts.push("tls-cert-sha256=" + p.certPins[0]);
     if (type === "ss" || type === "vmess") parts.push("method=" + cipher);
     if (username) parts.push("username=" + username);
     if (password || uuid) parts.push("password=" + (uuid || password));
@@ -444,6 +535,17 @@ function ini(p, fmt) {
   const rocket = fmt === "Shadowrocket";
   if (p.flow) parts.push("flow=" + p.flow);
   if (p["skip-cert-verify"]) parts.push("skip-cert-verify=true");
+  if (!rocket && p.certPins)
+    parts.push("server-cert-fingerprint-sha256=" + p.certPins[0]);
+  if (!rocket && p.verifyName)
+    parts.push("server-cert-verify-name=" + p.verifyName);
+  if (!rocket && p.ech) parts.push("ech-config=" + p.ech);
+  if (!rocket && p["client-fingerprint"])
+    parts.push(
+      "client-fingerprint=" + surgeFingerprint(p["client-fingerprint"]),
+    );
+  if (rocket && p["client-fingerprint"])
+    parts.push("fp=" + p["client-fingerprint"]);
   if (type === "vless") {
     parts.push((rocket ? "password=" : "username=") + uuid);
     if (tls) parts.push("tls=true");
@@ -566,6 +668,8 @@ function xOutbound(p) {
     streamSettings.network = "grpc";
     streamSettings.grpcSettings = {
       serviceName: p["grpc-opts"]["grpc-service-name"],
+      ...(p.grpcMulti ? { multiMode: true } : {}),
+      ...(p.grpcAuthority ? { authority: p.grpcAuthority } : {}),
     };
   }
   const reality = p["reality-opts"];
@@ -586,7 +690,15 @@ function xOutbound(p) {
       };
     } else {
       streamSettings.security = "tls";
-      streamSettings.tlsSettings = { ...tls, alpn: p.alpn };
+      streamSettings.tlsSettings = {
+        ...tls,
+        alpn: p.alpn,
+        ...(p.certPins
+          ? { pinnedPeerCertSha256: p.certPins.join(",") }
+          : {}),
+        ...(p.verifyName ? { verifyPeerCertByName: p.verifyName } : {}),
+        ...(p.ech ? { echConfigList: p.ech } : {}),
+      };
     }
   }
   return result;

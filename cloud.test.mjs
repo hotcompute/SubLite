@@ -541,8 +541,111 @@ test("Xray XHTTP + Reality aliases and HY2 certificate pin protection", () => {
   const y = format(state, sub, "Mihomo / Clash").body;
   assert.equal(parse(y).proxies[0].fingerprint, pin);
   assert.match(parseFeed(y, "a").nodes[0].url, /pinSHA256=/);
-  for (const f of ["sing-box", "Xray"])
-    assert.throws(() => format(state, sub, f));
+  const sb = JSON.parse(format(state, sub, "sing-box").body).outbounds.find(
+    (x) => x.type === "hysteria2",
+  );
+  assert.deepEqual(sb.tls.certificate_sha256, [
+    Buffer.from(pin, "hex").toString("base64"),
+  ]);
+  const xr = JSON.parse(format(state, sub, "Xray").body).outbounds[0]
+    .streamSettings.tlsSettings;
+  assert.equal(xr.pinnedPeerCertSha256, pin);
+  const stash = parse(format(state, sub, "Stash").body).proxies[0];
+  assert.equal(stash["server-cert-fingerprint"], pin);
+});
+test("VLESS compatibility fields and TLS pins map across exporters", () => {
+  const { state, sub } = setup();
+  const pin = "ab".repeat(32);
+  const pinBase64 = Buffer.from(pin, "hex").toString("base64");
+  const ech = "A".repeat(32);
+  const base =
+    "vless://" +
+    crypto.randomUUID() +
+    "@example.org:443?type=ws&security=tls&encryption=none&sni=example.org&fp=chrome&host=edge.example.org&path=%2Fws&headerType=none&quicSecurity=none&key=&pcs=" +
+    pin +
+    "&vcn=verify.example.org";
+  state.nodes = parseFeed(base + "&ech=" + ech, "a").nodes;
+  const clash = parse(format(state, sub, "Mihomo / Clash").body).proxies[0];
+  assert.equal(clash.fingerprint, pin);
+  assert.equal(clash["name-cert-verify"], "verify.example.org");
+  assert.equal(clash["ech-opts"].config, ech);
+  const stashState = {
+    ...state,
+    nodes: parseFeed(
+      base.replace(/&vcn=[^&]+/, "") + "&ech=" + ech,
+      "a",
+    ).nodes,
+  };
+  const stash = parse(format(stashState, sub, "Stash").body).proxies[0];
+  assert.equal(stash["server-cert-fingerprint"], pin);
+  assert.equal(stash["ech-opts"].config, ech);
+  const xr = JSON.parse(format(state, sub, "Xray").body).outbounds[0]
+    .streamSettings.tlsSettings;
+  assert.equal(xr.pinnedPeerCertSha256, pin);
+  assert.equal(xr.verifyPeerCertByName, "verify.example.org");
+  assert.equal(xr.echConfigList, ech);
+  const withName = {
+    ...state,
+    nodes: parseFeed(base + "&ech=" + ech, "a").nodes,
+  };
+  const surge = format(withName, sub, "Surge").body;
+  assert.match(surge, new RegExp("server-cert-fingerprint-sha256=" + pin));
+  assert.match(surge, /server-cert-verify-name=verify\.example\.org/);
+  assert.match(surge, /client-fingerprint=chromium-155/);
+  assert.match(surge, new RegExp("ech-config=" + ech));
+  assert.throws(
+    () => format(state, sub, "sing-box"),
+    (e) => e.warnings?.some((w) => w.includes("不支持证书验证名称")),
+  );
+  const plain = {
+    ...state,
+    nodes: parseFeed(base.split("&vcn=")[0], "a").nodes,
+  };
+  const sb = JSON.parse(format(plain, sub, "sing-box").body).outbounds.find(
+    (x) => x.type === "vless",
+  );
+  assert.deepEqual(sb.tls.certificate_sha256, [pinBase64]);
+  assert.match(
+    format(plain, sub, "Loon").body,
+    new RegExp("tls-cert-sha256=" + pin),
+  );
+  assert.match(format(plain, sub, "Loon").body, /tls-profile=chrome/);
+  const qxPlain = {
+    ...plain,
+    nodes: parseFeed(
+      base.split("&vcn=")[0].replace("&host=edge.example.org", ""),
+      "a",
+    ).nodes,
+  };
+  assert.match(
+    format(qxPlain, sub, "Quantumult X").body,
+    new RegExp("tls-cert-sha256=" + pin),
+  );
+  assert.match(
+    format(qxPlain, sub, "Quantumult X").body,
+    /tls-verification=true/,
+  );
+  assert.throws(
+    () => parseNode(base.replace(pin, "xyz")),
+    /证书指纹格式无效/,
+  );
+});
+test("Xray gRPC mode and authority map without unmapped parameters", () => {
+  const { state, sub } = setup();
+  const url =
+    "vless://" +
+    crypto.randomUUID() +
+    "@example.org:443?type=grpc&security=tls&sni=example.org&serviceName=svc&mode=multi&authority=grpc.example.org&quicSecurity=none#g";
+  state.nodes = parseFeed(url, "a").nodes;
+  const out = JSON.parse(format(state, sub, "Xray").body).outbounds[0]
+    .streamSettings;
+  assert.equal(out.grpcSettings.serviceName, "svc");
+  assert.equal(out.grpcSettings.multiMode, true);
+  assert.equal(out.grpcSettings.authority, "grpc.example.org");
+  assert.throws(
+    () => format(state, sub, "Mihomo / Clash"),
+    (e) => e.warnings?.some((w) => w.includes("不支持 gRPC 多路复用")),
+  );
 });
 test("region policy keeps its scope after turning off probes", () => {
   const { state, sub } = setup();
