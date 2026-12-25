@@ -39,6 +39,19 @@ sudo bash install.sh
 
 机场、节点和订阅的名称都可以直接点开改。云端会自动保存，VPS 版只在当前页面保留修改。需要手动替换整批节点时，请先看[导入与更新](USAGE.md)。
 
+## 项目结构
+
+| 文件 | 用途 |
+| --- | --- |
+| SubLite.html | 管理面板、内嵌转换库和 CSP；`codec-start` 至 `codec-end` 由构建生成 |
+| formats.mjs · links.mjs · state.mjs | 节点解析、格式转换、订阅解析、状态校验和更新调度 |
+| worker.mjs · api.mjs · reader.mjs | Cloudflare Worker、管理接口、签名订阅和浏览器本地读取 |
+| browser.mjs · build.mjs | 浏览器入口、内嵌代码、CSP 哈希和 `public/bundle.mjs` 构建 |
+| server.mjs · install.sh · compose.yaml · Caddyfile | VPS 本地处理模式 |
+| setup.mjs · deploy.mjs · release.mjs · schema.sql | Cloudflare 安装、升级、发布保护和 D1 初始化 |
+| server.test.mjs · cloud.test.mjs | Node 回归测试 |
+| USAGE.md · Cloudflare.md · VPS.md · QUOTA.md | 使用指南、部署说明和免费额度测算 |
+
 ## 维护
 
 使用 Node.js 24 及 npm，运行 `npm ci --ignore-scripts` 后执行 `npm test`。提交前检查差异。禁止提交真实配置、备份、密钥和访问日志。反馈时使用 example.com 和虚构的节点信息。
