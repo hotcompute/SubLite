@@ -63,13 +63,17 @@ test('TLS provenance, safe filtering and client-specific VLESS export',async()=>
  }
 })
 
-test('subscription recovery keeps identity and avoids occupied names',async()=>{
+async function runPanelTest(body){
  const {runInNewContext}=await import('node:vm')
  const html=readFileSync(new URL('./SubLite.html',import.meta.url),'utf8')
  const script=html.split('<script>')[1].split('</script>')[0].replace(/startPanel\(\)\s*$/,'')
  const env={assert,crypto,TextEncoder,TextDecoder,URL,URLSearchParams,atob,btoa,
    document:{querySelector(){return {}},addEventListener(){}},window:{addEventListener(){}}}
- await runInNewContext(script+`
+ return runInNewContext(script+'\n;'+body,env)
+}
+
+test('subscription recovery keeps identity and avoids occupied names',async()=>{
+ await runPanelTest(`
  ;(async()=>{
    const original={name:'快速订阅 2',id:crypto.randomUUID(),ids:['missing'],enabled:true,fmt:'URI',rule:'仅节点',src:'手选组合'}
    const id=original.id
@@ -120,5 +124,70 @@ test('subscription recovery keeps identity and avoids occupied names',async()=>{
    await quick()
    assert.equal(subs.length,3)
    assert.equal(subs[0].id,saved)
- })()`,env)
+ })()`)
 })
+
+test('preflight blocks empty quick exports and reuse before any save',()=>runPanelTest(`
+(async()=>{
+ let writes=0,shares=0,message=''
+ persist=async()=>{writes++}
+ share=()=>{shares++}
+ toast=t=>{message=t}
+ render=()=>{}
+ nodes=[{name:'官网 示例',type:'trojan',src:'test',uid:'one',url:'trojan://test@example.org:443',ok:null}]
+ chosen.add('one')
+ for(page of [0,2]){
+   for(preferred of formats){
+     message=''
+     await quick()
+     assert.match(message,/过滤/)
+     assert.equal(subs.length,0)
+   }
+ }
+ assert.equal(writes,0)
+ assert.equal(shares,0)
+ nodes.push({...nodes[0],name:'日本',uid:'two',url:'trojan://other@example.org:443'})
+ chosen.add('two')
+ for(preferred of formats)await quick()
+ assert.equal(writes,formats.length)
+ assert.equal(shares,formats.length)
+ nodes[1].name='剩余流量 0'
+ await quick()
+ assert.equal(shares,formats.length)
+ assert.equal(writes,formats.length)
+ assert.match(message,/过滤/)
+})()`))
+
+test('source, manual selection and edit validate the final subscription without mutating originals',()=>runPanelTest(`
+(async()=>{
+ let submit
+ modal=(t,b,fn)=>{submit=fn}
+ rulePicker=()=>{}
+ readRoutes=()=>[]
+ const fields=()=>({name:'组合',enabled:'on',src:'test',fmt:'URI',rule:'仅节点',filterAds:'on'})
+ nodes=[{name:'官网 示例',type:'trojan',src:'test',uid:'one',url:'trojan://test@example.org:443?allowInsecure=1',ok:null}]
+ chosen.add('one')
+ for(const open of [()=>sub(),advanced,compose]){
+   open()
+   assert.throws(()=>submit(fields()),/过滤/)
+   assert.equal(subs.length,0)
+ }
+ sub()
+ submit({...fields(),filterAds:false})
+ assert.equal(subs.length,1)
+ const before=JSON.stringify(subs)
+ sub(0)
+ assert.throws(()=>submit(fields()),/过滤/)
+ assert.equal(JSON.stringify(subs),before)
+ nodes[0].name='测试'
+ assert.throws(()=>submit({...fields(),strictTLS:'on'}),/严格模式/)
+ assert.equal(JSON.stringify(subs),before)
+ nodes[0].url='trojan://test@example.org:443?unsupportedOption=1'
+ compose()
+ assert.throws(()=>submit({...fields(),fmt:'Mihomo / Clash'}),/未映射参数/)
+ assert.equal(chosen.size,1)
+ assert.equal(JSON.stringify(subs),before)
+ nodes[0].url='trojan://test@example.org:443'
+ submit({...fields(),fmt:'Mihomo / Clash'})
+ assert.equal(subs.length,2)
+})()`))
