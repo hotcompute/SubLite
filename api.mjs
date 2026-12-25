@@ -99,7 +99,7 @@ export async function api(req, env) {
       const { state, revision } = input;
       check(
         Array.isArray(state.catalog) &&
-          state.catalog.length <= 200 &&
+          state.catalog.length <= 300 &&
           state.catalog.every(
             (x) =>
               typeof x.content === "string" &&

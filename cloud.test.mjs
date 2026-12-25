@@ -740,6 +740,50 @@ test("Xray gRPC mode and authority map without unmapped parameters", () => {
   );
   assert.ok(clashResult.ignored.some((x) => x.field === "authority"));
 });
+test("sing-box export uses default smart routing when rules are stored for another format", () => {
+  const { state, sub } = setup();
+  sub.rule = "智能分流";
+  sub.id = crypto.randomUUID();
+  sub.fmt = "Mihomo / Clash";
+  sub.external = [
+    { id: "smart-Mihomo / Clash-ChatGPT", target: "代理", policy: "代理" },
+  ];
+  state.catalog = [
+    {
+      id: "smart-Mihomo / Clash-ChatGPT",
+      group: "ChatGPT",
+      fmt: "Mihomo / Clash",
+      content: "payload:\n  - DOMAIN-SUFFIX,chatgpt.com",
+      kind: "智能分流",
+      policy: "代理",
+    },
+    {
+      id: "smart-sing-box-ChatGPT",
+      group: "ChatGPT",
+      fmt: "sing-box",
+      content: JSON.stringify({
+        version: 1,
+        rules: [{ domain_suffix: ["chatgpt.com"] }],
+      }),
+      kind: "智能分流",
+      policy: "代理",
+    },
+  ];
+  const out = JSON.parse(format(state, sub, "sing-box").body);
+  assert.ok(
+    out.outbounds.some(
+      (x) => x.tag === "聊天助手 · ChatGPT" && x.type === "selector",
+    ),
+  );
+  assert.ok(
+    out.route.rules.some(
+      (r) =>
+        r.domain_suffix?.includes("chatgpt.com") &&
+        r.outbound === "聊天助手 · ChatGPT",
+    ),
+  );
+  assert.equal(out.route.final, "节点选择");
+});
 test("region policy keeps its scope after turning off probes", () => {
   const { state, sub } = setup();
   state.nodes = parseFeed(

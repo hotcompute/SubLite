@@ -1,6 +1,6 @@
 # SubLite
 
-个人订阅管理面板。手机或电脑打开浏览器，导入机场地址或节点，勾选线路，生成客户端订阅。首次启动为空，默认不发起测速。
+个人订阅管理面板。手机或电脑打开浏览器，导入机场地址或节点，勾选线路，生成客户端订阅。首次启动为空，不在网页内测速；节点真实延迟由客户端检测。
 
 [下载源码 ZIP](https://github.com/hotcompute/SubLite/archive/refs/heads/main.zip) · [使用指南](https://github.com/hotcompute/SubLite/blob/main/USAGE.md) · [免费额度测算](https://github.com/hotcompute/SubLite/blob/main/QUOTA.md) · [反馈问题](https://github.com/hotcompute/SubLite/issues)
 

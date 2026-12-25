@@ -1005,7 +1005,7 @@ export function selectNodes(state, sub, inspectTLS = true) {
     seen = new Set();
   const candidates = state.nodes.filter((n) => {
     if (
-      !n.url || n.ok === false ||
+      !n.url ||
       state.sources.some((a) => a.name === n.src && !a.enabled)
     )
       return false;
@@ -1186,7 +1186,20 @@ export function format(state, sub, fmt) {
   const rules = [],
     remote = {},
     singSets = [];
-  for (const e of sub.external || []) {
+  const catalogRules = [...(state.catalog || []), ...(state.custom || [])];
+  let external = sub.external || [];
+  if (
+    sub.rule === "智能分流" &&
+    !external.some((e) =>
+      catalogRules.some((r) => r.id === e.id && r.fmt === fmt),
+    )
+  ) {
+    const defaults = catalogRules
+      .filter((r) => r.group && r.fmt === fmt)
+      .map((r) => ({ id: r.id, target: r.policy, policy: r.policy }));
+    if (defaults.length) external = defaults;
+  }
+  for (const e of external) {
     const x = [...(state.catalog || []), ...(state.custom || [])].find(
       (r) => r.id === e.id && r.fmt === fmt,
     );

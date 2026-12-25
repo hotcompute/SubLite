@@ -35,6 +35,7 @@ test('fresh state contains no imported records or fabricated links',()=>{
  assert.match(html,/sources=\[\],nodes=\[\]/)
  assert.match(html,/subs=\[\]/)
  assert.doesNotMatch(html,/example\.invalid|模拟|演示|Aurora Cloud|SkyLink|Blue Ocean/)
+ assert.doesNotMatch(html,/speed\.cloudflare\.com|客户端检测|function probe\(/)
 })
 
 test('TLS provenance, safe filtering and client-specific VLESS export',async()=>{
@@ -112,7 +113,6 @@ test('subscription recovery keeps identity and avoids occupied names',async()=>{
    readRoutes=()=>[]
    reselect(0)
    assert.equal(page,2)
-   assert.equal(mode,'live')
    assert.equal(chosen.size,0)
    assert.equal(original.ids[0],'missing')
    chosen.add('new')
@@ -123,7 +123,8 @@ test('subscription recovery keeps identity and avoids occupied names',async()=>{
    assert.equal(original.ids.join(),'new')
    assert.match(subscriptionRow(original,0).join(''),/>导出</)
    nodes[0].ok=false
-   assert.match(subscriptionRow(original,0).join(''),/无可用节点/)
+   assert.equal(SubLiteCodec.selectNodes({nodes,sources},original,false).nodes.length,1)
+   assert.match(subscriptionRow(original,0).join(''),/>导出</)
    nodes[0].ok=null
    sources=[{name:'手动',enabled:false}]
    assert.match(subscriptionRow(original,0).join(''),/无可用节点/)
@@ -446,7 +447,7 @@ test('template editor shares rule name validation and keeps subscription referen
  })()`)
 })
 
-test('legacy manual selections distinguish missing UIDs, disabled sources, node state and notice filtering',()=>runPanelTest(`
+test('legacy manual selections distinguish missing UIDs, disabled sources and notice filtering',()=>runPanelTest(`
 (async()=>{
  const original={id:'legacy-id',name:'旧手选',ids:['gone'],enabled:true,fmt:'URI',rule:'仅节点',src:'手选组合'}
  nodes=[{uid:'live',name:'HK 01',type:'TROJAN',src:'A',url:'trojan://a@example.org:443',ok:true}]
@@ -460,8 +461,8 @@ test('legacy manual selections distinguish missing UIDs, disabled sources, node 
  assert.match(subscriptionRow(matched,0).join(''),/无可用节点/)
  sources[0].enabled=true
  nodes[0].ok=false
- assert.equal(SubLiteCodec.selectNodes({nodes,sources},matched,false).nodes.length,0)
- nodes[0].ok=true;nodes[0].name='官网 示例'
+ assert.equal(SubLiteCodec.selectNodes({nodes,sources},matched,false).nodes.length,1)
+ nodes[0].ok=null;nodes[0].name='官网 示例'
  assert.equal(SubLiteCodec.selectNodes({nodes,sources},matched,false).nodes.length,0)
  assert.match(subscriptionRow(matched,0).join(''),/无可用节点/)
  matched.filterAds=false
