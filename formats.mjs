@@ -48,9 +48,6 @@ function certificateHashes(value) {
   );
   return list.map((x) => x.toLowerCase());
 }
-function certificateBase64(hex) {
-  return b64(Uint8Array.from(hex.match(/../g), (x) => parseInt(x, 16)));
-}
 function parsed(n, fmt) {
   const d = parseNode(n.url);
   const a = d.user,
@@ -307,7 +304,7 @@ function parsed(n, fmt) {
         } else if (["Surge", "Loon", "Quantumult X"].includes(fmt)) {
           if (pins.length === 1) p.certPins = pins;
           else ignore("证书指纹(多值)", true);
-        } else if (fmt === "sing-box" || fmt === "Xray") {
+        } else if (fmt === "Xray") {
           p.certPins = pins;
         } else ignore("证书指纹", true);
       }
@@ -377,8 +374,6 @@ function sing(p) {
       server_name: p.servername || p.sni || p.server,
       alpn: p.alpn,
     };
-    if (p.certPins)
-      v.tls.certificate_sha256 = p.certPins.map(certificateBase64);
     if (p["client-fingerprint"])
       v.tls.utls = { enabled: true, fingerprint: p["client-fingerprint"] };
     const r = p["reality-opts"];
@@ -1300,6 +1295,14 @@ export function format(state, sub, fmt) {
       ignored,
       body:
         Object.entries({
+          ...(fmt === "Mihomo / Clash"
+            ? {
+                "mixed-port": 7890,
+                "allow-lan": false,
+                mode: "rule",
+                "log-level": "info",
+              }
+            : {}),
           proxies: pairs.map((x) => x.p),
           "proxy-groups": groups.map((g) => ({
             name: g.name,

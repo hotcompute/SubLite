@@ -547,12 +547,16 @@ test("Xray XHTTP + Reality aliases and HY2 certificate pin protection", () => {
   const y = format(state, sub, "Mihomo / Clash").body;
   assert.equal(parse(y).proxies[0].fingerprint, pin);
   assert.match(parseFeed(y, "a").nodes[0].url, /pinSHA256=/);
-  const sb = JSON.parse(format(state, sub, "sing-box").body).outbounds.find(
+  const sbResult = format(state, sub, "sing-box");
+  assert.doesNotMatch(sbResult.body, /certificate_sha256/);
+  const sb = JSON.parse(sbResult.body).outbounds.find(
     (x) => x.type === "hysteria2",
   );
-  assert.deepEqual(sb.tls.certificate_sha256, [
-    Buffer.from(pin, "hex").toString("base64"),
-  ]);
+  assert.equal(sb.tls.certificate_sha256, undefined);
+  assert.ok(
+    sbResult.ignored.some((x) => x.field === "证书指纹" && x.security),
+  );
+  assert.match(sbResult.warnings.join(" "), /已忽略安全相关字段/);
   const xr = JSON.parse(format(state, sub, "Xray").body).outbounds[0]
     .streamSettings.tlsSettings;
   assert.equal(xr.pinnedPeerCertSha256, pin);
@@ -562,7 +566,6 @@ test("Xray XHTTP + Reality aliases and HY2 certificate pin protection", () => {
 test("VLESS compatibility fields and TLS pins map across exporters", () => {
   const { state, sub } = setup();
   const pin = "ab".repeat(32);
-  const pinBase64 = Buffer.from(pin, "hex").toString("base64");
   const ech = "A".repeat(32);
   const base =
     "vless://" +
@@ -612,10 +615,16 @@ test("VLESS compatibility fields and TLS pins map across exporters", () => {
     ...state,
     nodes: parseFeed(base.split("&vcn=")[0], "a").nodes,
   };
-  const sb = JSON.parse(format(plain, sub, "sing-box").body).outbounds.find(
+  const plainResult = format(plain, sub, "sing-box");
+  assert.doesNotMatch(plainResult.body, /certificate_sha256/);
+  const sb = JSON.parse(plainResult.body).outbounds.find(
     (x) => x.type === "vless",
   );
-  assert.deepEqual(sb.tls.certificate_sha256, [pinBase64]);
+  assert.equal(sb.tls.certificate_sha256, undefined);
+  assert.ok(
+    plainResult.ignored.some((x) => x.field === "证书指纹" && x.security),
+  );
+  assert.match(plainResult.warnings.join(" "), /已忽略安全相关字段/);
   assert.match(
     format(plain, sub, "Loon").body,
     new RegExp("tls-cert-sha256=" + pin),
@@ -739,6 +748,18 @@ test("Xray gRPC mode and authority map without unmapped parameters", () => {
     clashResult.ignored.some((x) => x.field === "gRPC multi"),
   );
   assert.ok(clashResult.ignored.some((x) => x.field === "authority"));
+});
+test("Mihomo export includes localhost runtime defaults without a controller", () => {
+  const { state, sub } = setup();
+  const cfg = parse(format(state, sub, "Mihomo / Clash").body);
+  assert.equal(cfg["mixed-port"], 7890);
+  assert.equal(cfg["allow-lan"], false);
+  assert.equal(cfg.mode, "rule");
+  assert.equal(cfg["log-level"], "info");
+  assert.equal(cfg["external-controller"], undefined);
+  const stash = parse(format(state, sub, "Stash").body);
+  assert.equal(stash["mixed-port"], undefined);
+  assert.equal(stash.mode, undefined);
 });
 test("sing-box export uses default smart routing when rules are stored for another format", () => {
   const { state, sub } = setup();

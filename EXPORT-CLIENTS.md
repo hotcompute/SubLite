@@ -100,7 +100,7 @@ hysteria2://<password>@<host>:<port>?sni=...&insecure=...&obfs=salamander&obfs-p
 
 ## Mihomo / Clash
 
-Mihomo 配置文件使用 YAML `proxies` 列表。VLESS 示例字段：
+Mihomo 配置文件包含本地运行所需的基础字段（`mixed-port: 7890`、`allow-lan: false`、`mode: rule`、`log-level: info`），不写入外部控制端口；代理客户端若自行管理端口会覆盖这些默认值。VLESS 示例字段：
 
 ```yaml
 proxies:
@@ -187,8 +187,7 @@ sing-box 使用 JSON `outbounds`。VLESS 示例：
     "enabled": true,
     "server_name": "example.org",
     "utls": { "enabled": true, "fingerprint": "chrome" },
-    "reality": { "enabled": true, "public_key": "...", "short_id": "..." },
-    "certificate_sha256": ["..."]
+    "reality": { "enabled": true, "public_key": "...", "short_id": "..." }
   },
   "transport": {
     "type": "ws",
@@ -203,11 +202,12 @@ sing-box 使用 JSON `outbounds`。VLESS 示例：
 - `tls.server_name`、`tls.insecure`、`tls.alpn`
 - `tls.utls.fingerprint`
 - `tls.reality.public_key` / `short_id`
-- `tls.certificate_sha256`（证书 SHA256 的 Base64 列表）
 - `tls.ech`（当前版本字段以官方文档为准）
 - `packet_encoding`
 - `transport.type=ws|grpc|xhttp`
 - Hysteria2：`up_mbps`、`down_mbps`、`obfs`、`server_ports`、`hop_interval`
+
+说明：`tls.certificate_sha256` 从 sing-box 1.15.0 才开始支持。为兼容当前稳定版（1.14.x 及更早），导出不会写入该字段，而是忽略来源的证书指纹并给出安全提示；仍执行正常的 CA 证书校验，不会自动设置 `insecure`。需要依赖自签名证书指纹的节点在旧版核心上可能无法连接。
 
 出处：[sing-box Outbound](https://sing-box.sagernet.org/configuration/outbound/)、[sing-box TLS](https://sing-box.sagernet.org/configuration/shared/tls/)
 

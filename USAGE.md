@@ -56,9 +56,10 @@
 | 输出 | 使用建议 |
 | --- | --- |
 | URI、Base64 | 通用节点清单，分流由客户端管理 |
-| Mihomo / Clash、Stash | 检查 YAML 中的代理组、规则和兜底出口 |
+| Mihomo / Clash | 含本地 `mixed-port: 7890` 和 `mode: rule` 等基础运行字段，可直接用于支持完整 YAML 的核心或客户端 |
+| Stash | 检查 YAML 中的代理组、规则和兜底出口 |
 | Xray | 使用支持完整 JSON 的客户端，并自行提供入站 |
-| sing-box | 检查 JSON 中的出站和路由，按客户端版本验证 |
+| sing-box | 检查 JSON 中的出站和路由，按客户端版本验证；证书指纹兼容说明见下方 |
 | Surge、Shadowrocket、Quantumult X、Loon | 使用对应格式，确认客户端支持节点协议和规则语法 |
 
 转换只覆盖部分协议参数，无法转换的节点可能跳过。首次导入请核对节点数量、分流和实际连接，保留原配置。
@@ -129,4 +130,4 @@
 
 编辑节点时可在端口栏输入 `443,20000-40000`，也可保留主端口并在参数栏填写 `mport`、`ports` 或 `server_ports`。后者指定完整跳跃集合，主端口需要参与时请显式列出。请勿填写互相冲突的范围。间隔支持 `hopInterval`、`hop-interval`、`hop_interval`，默认 30 秒，可填写 5–86400 秒，例如 `30s` 或 `1m`。服务端需已将这些 UDP 端口转发到同一个 HY2 服务。
 
-Mihomo 使用 ports，sing-box 使用 server_ports，新版 Xray 使用 Hysteria 2 和 finalmask 中的 udphop。旧版核心可能无法识别这些字段。客户端不支持的选项可能导致该节点被跳过，请查看导出提示。不要通过删除证书指纹或关闭证书校验解决兼容问题。
+Mihomo 使用 ports，sing-box 使用 server_ports，新版 Xray 使用 Hysteria 2 和 finalmask 中的 udphop。旧版核心可能无法识别这些字段。客户端不支持的选项可能导致该节点被跳过，请查看导出提示。`tls.certificate_sha256` 直到 sing-box 1.15.0 才加入，当前稳定版无法加载该字段；因此 sing-box 导出会忽略证书指纹并提示，保持正常 CA 校验而不自动关闭证书验证。不要为了兼容自行删除必需字段或关闭证书校验。
