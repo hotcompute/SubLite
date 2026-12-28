@@ -1,5 +1,6 @@
 import { parseNode, nodeKey } from "./links.mjs";
 import { parse as yaml } from "yaml";
+import { supported } from "./presets.mjs";
 const enc = new TextEncoder(),
   dec = new TextDecoder("utf-8", { fatal: true });
 export const bytes = (s) => enc.encode(s);
@@ -76,6 +77,7 @@ export async function load(env) {
 export function validate(s) {
   const text = (x, max = 512) =>
     typeof x === "string" && x.length <= max && !/[\x00-\x1f\x7f]/.test(x);
+  const uuid = (x) => typeof x === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(x);
   for (const [k, n] of Object.entries({
     sources: 24,
     nodes: 2500,
@@ -140,6 +142,21 @@ export function validate(s) {
     for (const key of ["filterAds", "strictTLS"])
       if (sub[key] !== undefined) check(typeof sub[key] === "boolean");
     if (sub.autoTest !== undefined) check(typeof sub.autoTest === "boolean");
+    if (sub.downloadId !== undefined)
+      check(typeof sub.downloadId === "string" && /^[a-f0-9-]{36}$/i.test(sub.downloadId));
+    if (sub.devices !== undefined)
+      check(
+        Array.isArray(sub.devices) &&
+          sub.devices.length <= 20 &&
+          sub.devices.every((d) => uuid(d?.id) && text(d.name, 60) && d.name.trim()) &&
+          new Set(sub.devices.map((d) => d.id)).size === sub.devices.length,
+      );
+    if (sub.rulesByFormat !== undefined)
+      check(
+        sub.rulesByFormat && typeof sub.rulesByFormat === "object" &&
+          !Array.isArray(sub.rulesByFormat) &&
+          Object.entries(sub.rulesByFormat).every(([fmt, rule]) => supported.includes(fmt) && text(rule)),
+      );
     if (sub.ids)
       check(
         Array.isArray(sub.ids) &&
@@ -149,7 +166,7 @@ export function validate(s) {
     if (sub.external)
       check(
         Array.isArray(sub.external) &&
-          sub.external.length <= 80 &&
+          sub.external.length <= 300 &&
           sub.external.every(
             (e) =>
               text(e.id) &&
@@ -175,6 +192,7 @@ export function validate(s) {
     [s.custom, "id"],
   ])
     check(new Set(rows.map((r) => r[key])).size === rows.length);
+  check(new Set(s.subs.map((r) => r.downloadId || r.id)).size === s.subs.length);
 }
 export async function save(env, state, rev, action) {
   validate(state);

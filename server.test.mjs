@@ -177,6 +177,55 @@ test('preflight blocks empty quick exports and reuse before any save',()=>runPan
  assert.match(message,/过滤/)
 })()`))
 
+test('cloud quick generation uses one save response and changes export format locally',()=>runModalPanelTest(`
+(async()=>{
+ cloud=true;page=0;toast=()=>{};render=()=>{};note=()=>{}
+ const calls=[]
+ callAPI=async(action,input)=>{
+  calls.push(action)
+  assert.equal(action,'state')
+  assert.equal(input.linkFor.id,input.state.subs[0].id)
+  assert.equal(input.state.catalog.length,0)
+  return {revision:1,link:'https://sub.example.com/s/example'}
+ }
+ nodes=[{name:'香港',type:'trojan',src:'test',uid:'one',url:'trojan://test@example.org:443',ok:null}]
+ const choice=$('dialog select[name=fmt]')
+ choice.value='Mihomo / Clash'
+ choice.isConnected=true
+ $('#privateLink').style={}
+ $('#manual').remove=()=>{}
+ await quick()
+ await Promise.resolve()
+ assert.equal(calls.join(','),'state')
+ assert.equal(new URL($('#privateLink').textContent).searchParams.get('fmt'),'Mihomo / Clash')
+ let file
+ download=(name,body)=>{file={name,body}}
+ $('#dl').onclick()
+ assert.equal(file.name,'SubLite.yaml')
+ assert.match(file.body,/mixed-port: 7890/)
+ assert.match(file.body,/chatgpt.com/)
+ choice.value='Stash'
+ await choice.onchange()
+ assert.equal(new URL($('#privateLink').textContent).searchParams.get('fmt'),'Stash')
+ assert.equal(calls.join(','),'state')
+ $('#dl').onclick()
+ assert.doesNotMatch(file.body,/mixed-port:/)
+ choice.value='Mihomo / Clash'
+ await quick()
+ assert.equal(calls.join(','),'state')
+ assert.equal(subs.length,1)
+})()`))
+
+test('saving Mihomo rules preserves another format’s rule bindings and template',()=>runPanelTest(`
+ const item={fmt:'sing-box',rule:'全局代理',external:[defaults('sing-box')[0],defaults('Mihomo / Clash')[0]]}
+ const edit=bindRules(item,'Mihomo / Clash','智能分流',defaults('Mihomo / Clash'))
+ assert.equal(edit.rulesByFormat['sing-box'],'全局代理')
+ assert.equal(edit.rulesByFormat['Mihomo / Clash'],'智能分流')
+ assert.equal(edit.external.filter(e=>e.id.startsWith('smart-sing-box-')).length,1)
+ assert.equal(edit.external.filter(e=>e.id.startsWith('smart-Mihomo / Clash-')).length,21)
+ assert.equal(item.external.length,2)
+`))
+
 test('source, manual selection and edit validate the final subscription without mutating originals',()=>runPanelTest(`
 (async()=>{
  let submit

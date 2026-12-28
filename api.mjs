@@ -12,6 +12,7 @@ import {
   bytes,
 } from "./state.mjs";
 import { format, supported } from "./formats.mjs";
+import { listDownloads, recordDownload } from "./downloads.mjs";
 export const common = {
   "Cache-Control": "private, no-store",
   "X-Content-Type-Options": "nosniff",
@@ -23,7 +24,8 @@ export const common = {
 const fail = (status, reason = "unavailable") =>
   Response.json({ error: reason }, { status, headers: common });
 const reply = (x) => Response.json(x, { headers: common });
-async function signature(env, id) {
+const deviceId = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+async function signature(env, id, device = "") {
   const key = await crypto.subtle.importKey(
     "raw",
     bytes(env.DATA_KEY),
@@ -31,11 +33,21 @@ async function signature(env, id) {
     false,
     ["sign"],
   );
-  return hex(
-    await crypto.subtle.sign("HMAC", key, bytes("subscription-v1:" + id)),
-  );
+  const message = device ? "subscription-device-v1:" + id + ":" + device : "subscription-v1:" + id;
+  return hex(await crypto.subtle.sign("HMAC", key, bytes(message)));
 }
-export async function readSubscription(req, env) {
+
+async function subscriptionLink(env, state, target) {
+  const sub = state?.subs.find((s) => s.enabled && s.id === target?.id);
+  const device = target?.device ?? "";
+  check(sub && (device === "" || (deviceId.test(device) && sub.devices?.some((d) => d.id === device))), "format");
+  if (!env.SUB_HOST) return null;
+  const link = new URL("https://" + env.SUB_HOST + "/s/" + sub.id + "." + await signature(env, sub.id, device));
+  if (device) link.searchParams.set("device", device);
+  return link.href;
+}
+
+export async function readSubscription(req, env, ctx) {
   try {
     const u = new URL(req.url);
     const m = u.pathname.match(/^\/s\/([a-f0-9-]{36})\.([a-f0-9]{64})$/i);
@@ -56,7 +68,9 @@ export async function readSubscription(req, env) {
       ).success
     )
       return fail(429);
-    const expected = await signature(env, m[1]);
+    const device = u.searchParams.get("device") || "";
+    if (device && !deviceId.test(device)) return fail(404);
+    const expected = await signature(env, m[1], device);
     let diff = 0;
     for (let i = 0; i < 64; i++)
       diff |= m[2].charCodeAt(i) ^ expected.charCodeAt(i);
@@ -65,8 +79,13 @@ export async function readSubscription(req, env) {
     if (requested && !supported.includes(requested)) return fail(404);
     const { state } = await load(env);
     const sub = state?.subs.find((s) => s.enabled && s.id === m[1]);
-    if (!sub) return fail(404);
-    const { body, skipped } = format(state, sub, requested || sub.fmt);
+    if (!sub || (device && !sub.devices?.some((d) => d.id === device))) return fail(404);
+    const fmt = requested || sub.fmt;
+    const { body, skipped } = format(state, sub, fmt);
+    const recorded = recordDownload(env.DB, sub, device, fmt, req.headers.get("user-agent"))
+      .catch(() => console.warn("SubLite download activity write failed"));
+    if (ctx) ctx.waitUntil(recorded);
+    else await recorded;
     return new Response(body, {
       headers: {
         ...common,
@@ -96,7 +115,7 @@ export async function api(req, env) {
       return fail(403);
     const input = JSON.parse(await limited(req, 1350000));
     if (u.pathname === "/api/state") {
-      const { state, revision } = input;
+      const { state, revision, linkFor } = input;
       check(
         Array.isArray(state.catalog) &&
           state.catalog.length <= 300 &&
@@ -107,11 +126,19 @@ export async function api(req, env) {
               typeof x.kind === "string",
           ),
       );
-      return reply({ revision: await save(env, state, revision, "save") });
+      const link = linkFor === undefined ? undefined : await subscriptionLink(env, state, linkFor);
+      return reply({ revision: await save(env, state, revision, "save"), link });
     }
     if (u.pathname === "/api/import")
       return reply(parseFeed(input.text, "手动导入"));
     const { revision, state } = await load(env);
+    if (u.pathname === "/api/link")
+      return reply({ link: await subscriptionLink(env, state, input) });
+    if (u.pathname === "/api/downloads") {
+      const sub = state?.subs.find((s) => s.id === input.id);
+      if (!sub) return fail(404);
+      return reply(await listDownloads(env.DB, sub));
+    }
     if (u.pathname === "/api/browser-claim") {
       if (revision !== input.revision) return reply({ state, revision });
       const a = state?.sources[input.index];
@@ -159,16 +186,8 @@ export async function api(req, env) {
         sub,
         input.fmt,
       );
-      const sig = await signature(env, sub.id);
-      const link = env.SUB_HOST
-        ? "https://" +
-          env.SUB_HOST +
-          "/s/" +
-          sub.id +
-          "." +
-          sig +
-          (input.fmt === sub.fmt ? "" : "?fmt=" + encodeURIComponent(input.fmt))
-        : null;
+      const base = await subscriptionLink(env, state, { id: sub.id });
+      const link = base && input.fmt !== sub.fmt ? base + "?fmt=" + encodeURIComponent(input.fmt) : base;
       return reply({ body, exported, skipped, warnings, ignored, link });
     }
     return fail(404);

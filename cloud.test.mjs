@@ -13,6 +13,7 @@ import {
   bytes,
 } from "./state.mjs";
 import { format, supported } from "./formats.mjs";
+import { smartBindings, smartCatalog } from "./presets.mjs";
 import { api, readSubscription } from "./api.mjs";
 import app from "./public/bundle.mjs";
 import { parse } from "yaml";
@@ -31,6 +32,9 @@ function setup() {
         },
         first() {
           return q.get(...args);
+        },
+        all() {
+          return { results: q.all(...args) };
         },
         run() {
           return { meta: q.run(...args) };
@@ -155,6 +159,68 @@ test("format-specific subscription links serve the requested format", async () =
     404,
   );
 });
+test("save returns just the signed link and device downloads can be reviewed and revoked", async () => {
+  const { env, db, sub, state } = setup();
+  const id = crypto.randomUUID();
+  const other = crypto.randomUUID();
+  sub.devices = [{ id, name: "我的手机" }, { id: other, name: "家用电脑" }];
+  const post = (path, input) => api(new Request("https://panel.example.com/api/" + path, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json", origin: "https://panel.example.com",
+      "x-sublite-ui": "1", "sec-fetch-site": "same-origin",
+    },
+    body: JSON.stringify(input),
+  }), env);
+  const saved = await post("state", { state, revision: 0, linkFor: { id: sub.id, device: id } });
+  assert.equal(saved.status, 200);
+  const result = await saved.json();
+  assert.deepEqual(Object.keys(result).sort(), ["link", "revision"]);
+  assert.equal(result.revision, 1);
+  const link = new URL(result.link);
+  assert.equal(link.searchParams.get("device"), id);
+  link.searchParams.set("fmt", "Mihomo / Clash");
+  const pull = (url, userAgent = "Mihomo/1.19.36 Android private-text", ctx) =>
+    readSubscription(new Request(url, { headers: { "user-agent": userAgent } }), env, ctx);
+  const background = [];
+  const output = await pull(link, undefined, { waitUntil: (promise) => background.push(promise) });
+  assert.equal(background.length, 1);
+  await Promise.all(background);
+  assert.equal(output.status, 200);
+  const yaml = parse(await output.text());
+  assert.equal(yaml["mixed-port"], 7890);
+  assert.ok(yaml.rules.some((rule) => rule.includes("chatgpt.com")));
+  assert.equal((await pull(link)).status, 200);
+
+  const wrongDevice = new URL(link);
+  wrongDevice.searchParams.set("device", other);
+  assert.equal((await pull(wrongDevice)).status, 404);
+  wrongDevice.searchParams.delete("device");
+  assert.equal((await pull(wrongDevice)).status, 404);
+  const shared = await (await post("link", { id: sub.id })).json();
+  assert.equal((await pull(shared.link, "not a known user agent")).status, 200);
+  const recent = await (await post("downloads", { id: sub.id })).json();
+  assert.deepEqual(recent.map(({device, fmt, client, pulls}) => ({device, fmt, client, pulls})).sort((a,b) => b.pulls-a.pulls), [
+    { device: id, fmt: "Mihomo / Clash", client: "Mihomo · Android", pulls: 2 },
+    { device: "", fmt: "URI", client: "未知客户端", pulls: 1 },
+  ]);
+  assert.ok(!JSON.stringify(db.prepare("SELECT * FROM download_activity").all()).includes("private-text"));
+  assert.equal((await app.fetch(new Request("https://sub.example.com/api/downloads"), env)).status, 404);
+  assert.equal((await api(new Request("https://panel.example.com/api/downloads"), env)).status, 403);
+
+  sub.devices = sub.devices.filter((d) => d.id !== id);
+  await save(env, state, 1, "save");
+  assert.equal((await pull(link)).status, 404);
+  assert.equal((await post("link", { id: sub.id, device: id })).status, 422);
+  assert.equal((await pull(shared.link)).status, 200);
+  const second = await (await post("link", { id: sub.id, device: other })).json();
+  assert.equal((await pull(second.link)).status, 200);
+  sub.downloadId = sub.id;
+  sub.id = crypto.randomUUID();
+  await save(env, state, 2, "save");
+  assert.equal((await pull(second.link)).status, 404);
+  assert.equal((await (await post("downloads", { id: sub.id })).json()).find((row) => row.device===id).pulls, 2);
+});
 test("feed parsing and clients", () => {
   const { sub, state } = setup();
   assert.equal(parseFeed(b64(bytes(raw)), "x").nodes.length, 1);
@@ -205,29 +271,12 @@ test("failed refresh keeps valid rows, scheduled and manual modes", async () => 
   assert.equal(due(state, a, Date.now() + 86400000), false);
 });
 test("smart defaults route AI before Google and provide separate media selectors", () => {
-  const html = readFileSync("SubLite.html", "utf8");
-  const presets = html.slice(
-    html.indexOf("const smartServices ="),
-    html.indexOf("const presetCount="),
-  );
   const { state, sub } = setup();
-  const defaults = html.slice(
-    html.indexOf("function defaults(fmt)"),
-    html.indexOf("async function quick()"),
-  );
-  const { library, pick } = Function(
-    "formats",
-    "const library=[];" +
-      presets +
-      "const presetCount=library.length;" +
-      defaults +
-      ";return {library,pick:defaults}",
-  )(supported);
-  state.catalog = library;
-  assert.deepEqual(pick("URI"), []);
-  assert.deepEqual(pick("Base64"), []);
+  assert.equal(smartCatalog.length, 21 * supported.slice(2).length);
+  assert.deepEqual(smartBindings("URI"), []);
+  assert.deepEqual(smartBindings("Base64"), []);
   for (const fmt of supported.slice(2)) {
-    sub.external = pick(fmt);
+    sub.external = smartBindings(fmt);
     assert.equal(sub.external.length, 21);
     const { body } = format(state, sub, fmt);
     for (const domain of [

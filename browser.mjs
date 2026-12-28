@@ -7,4 +7,5 @@ export {
   sourceURL,
   isSubscriptionURL,
 } from "./state.mjs";
-export { format, autoRegion, selectNodes } from "./formats.mjs";
+export { format, autoRegion, selectNodes, resolveRules } from "./formats.mjs";
+export { smartCatalog, smartBindings, subscriptionTemplate } from "./presets.mjs";

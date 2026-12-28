@@ -1,17 +1,7 @@
 import { check, bytes, b64, decode, sourceURL } from "./state.mjs";
 
-export const supported = [
-  "URI",
-  "Base64",
-  "Mihomo / Clash",
-  "Stash",
-  "sing-box",
-  "Surge",
-  "Shadowrocket",
-  "Quantumult X",
-  "Loon",
-  "Xray",
-];
+import { smartBindings, smartCatalog, subscriptionTemplate, supported } from "./presets.mjs";
+export { supported };
 import { parseNode, canonicalParams } from "./links.mjs";
 const names = {
   ChatGPT: "聊天助手 · ChatGPT",
@@ -1037,6 +1027,17 @@ export function selectNodes(state, sub, inspectTLS = true) {
   return { candidates, nodes, flagged, ads, strict };
 }
 
+export function resolveRules(state, sub, fmt) {
+  const catalog = new Map();
+  for (const rule of [...smartCatalog, ...(state.catalog || []), ...(state.custom || [])]) {
+    if (rule.fmt === fmt && !catalog.has(rule.id)) catalog.set(rule.id, rule);
+  }
+  const bindings = (sub.external || []).filter((binding) => catalog.has(binding.id));
+  const effective = bindings.length || subscriptionTemplate(sub, fmt) !== "智能分流"
+    ? bindings : smartBindings(fmt);
+  return effective.map((binding) => ({ rule: catalog.get(binding.id), binding }));
+}
+
 export function format(state, sub, fmt) {
   check(supported.includes(fmt), "format");
   const { candidates, nodes, flagged, ads, strict } = selectNodes(state, sub);
@@ -1181,24 +1182,7 @@ export function format(state, sub, fmt) {
   const rules = [],
     remote = {},
     singSets = [];
-  const catalogRules = [...(state.catalog || []), ...(state.custom || [])];
-  let external = sub.external || [];
-  if (
-    sub.rule === "智能分流" &&
-    !external.some((e) =>
-      catalogRules.some((r) => r.id === e.id && r.fmt === fmt),
-    )
-  ) {
-    const defaults = catalogRules
-      .filter((r) => r.group && r.fmt === fmt)
-      .map((r) => ({ id: r.id, target: r.policy, policy: r.policy }));
-    if (defaults.length) external = defaults;
-  }
-  for (const e of external) {
-    const x = [...(state.catalog || []), ...(state.custom || [])].find(
-      (r) => r.id === e.id && r.fmt === fmt,
-    );
-    if (!x) continue;
+  for (const { rule: x, binding: e } of resolveRules(state, sub, fmt)) {
     const target = e.target || e.policy;
     let to = { 直连: "DIRECT", 拒绝: "REJECT", 代理: main }[target];
     if (
