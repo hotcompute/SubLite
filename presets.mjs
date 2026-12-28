@@ -26,6 +26,7 @@ export const supported = [
   "URI", "Base64", "Mihomo / Clash", "Stash", "sing-box", "Surge",
   "Shadowrocket", "Quantumult X", "Loon", "Xray",
 ];
+export const autoSubscriptionFormat = "auto";
 
 export const smartCatalog = supported
   .filter((fmt) => fmt !== "URI" && fmt !== "Base64")
@@ -51,5 +52,6 @@ export function smartBindings(fmt) {
 }
 
 export function subscriptionTemplate(sub, fmt) {
-  return sub.rulesByFormat?.[fmt] || sub.rule;
+  if (fmt === "URI" || fmt === "Base64") return "仅节点";
+  return sub.rulesByFormat?.[fmt] || (fmt === sub.fmt && sub.rule) || "智能分流";
 }

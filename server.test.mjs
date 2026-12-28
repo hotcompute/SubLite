@@ -210,10 +210,35 @@ test('cloud quick generation uses one save response and changes export format lo
  assert.equal(calls.join(','),'state')
  $('#dl').onclick()
  assert.doesNotMatch(file.body,/mixed-port:/)
+ choice.value='shadowrocket-nodes'
+ await choice.onchange()
+ assert.equal(new URL($('#privateLink').textContent).searchParams.get('fmt'),'Base64')
+ assert.match($('#desc').textContent,/Subscribe/)
+ $('#dl').onclick()
+ assert.equal(file.name,'SubLite.txt')
+ choice.value='Shadowrocket'
+ await choice.onchange()
+ assert.equal(new URL($('#privateLink').textContent).searchParams.get('fmt'),'Shadowrocket')
+ $('#dl').onclick()
+ assert.equal(file.name,'SubLite.conf')
+ choice.value='auto'
+ await choice.onchange()
+ assert.equal(new URL($('#privateLink').textContent).searchParams.get('fmt'),'auto')
+ assert.equal($('#dl').hidden,true)
+ assert.equal($('#copy').disabled,false)
+ assert.equal(subs[0].fmt,'Mihomo / Clash')
+ assert.equal(calls.join(','),'state')
  choice.value='Mihomo / Clash'
  await quick()
+ assert.equal($('#dl').hidden,false)
  assert.equal(calls.join(','),'state')
  assert.equal(subs.length,1)
+ preferred='Shadowrocket'
+ choice.value='shadowrocket-nodes'
+ await quick()
+ assert.match(dialog.innerHTML,/value="shadowrocket-nodes" selected/)
+ assert.equal(new URL($('#privateLink').textContent).searchParams.get('fmt'),'Base64')
+ assert.equal(calls.join(','),'state,state')
 })()`))
 
 test('saving Mihomo rules preserves another format’s rule bindings and template',()=>runPanelTest(`

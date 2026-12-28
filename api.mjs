@@ -12,7 +12,8 @@ import {
   bytes,
 } from "./state.mjs";
 import { format, supported } from "./formats.mjs";
-import { listDownloads, recordDownload } from "./downloads.mjs";
+import { autoSubscriptionFormat } from "./presets.mjs";
+import { identifyClient, listDownloads, recordDownload } from "./downloads.mjs";
 export const common = {
   "Cache-Control": "private, no-store",
   "X-Content-Type-Options": "nosniff",
@@ -76,19 +77,22 @@ export async function readSubscription(req, env, ctx) {
       diff |= m[2].charCodeAt(i) ^ expected.charCodeAt(i);
     if (diff) return fail(404);
     const requested = u.searchParams.get("fmt");
-    if (requested && !supported.includes(requested)) return fail(404);
+    const auto = requested === autoSubscriptionFormat;
+    if (requested && !auto && !supported.includes(requested)) return fail(404);
     const { state } = await load(env);
     const sub = state?.subs.find((s) => s.enabled && s.id === m[1]);
     if (!sub || (device && !sub.devices?.some((d) => d.id === device))) return fail(404);
-    const fmt = requested || sub.fmt;
+    const client = identifyClient(req.headers.get("user-agent"));
+    const fmt = auto ? client.format : requested || sub.fmt;
     const { body, skipped } = format(state, sub, fmt);
-    const recorded = recordDownload(env.DB, sub, device, fmt, req.headers.get("user-agent"))
+    const recorded = recordDownload(env.DB, sub, device, fmt, client.label)
       .catch(() => console.warn("SubLite download activity write failed"));
     if (ctx) ctx.waitUntil(recorded);
     else await recorded;
     return new Response(body, {
       headers: {
         ...common,
+        ...(auto && { Vary: "User-Agent" }),
         "Content-Type": "text/plain; charset=utf-8",
         "X-SubLite-Skipped": String(skipped),
       },

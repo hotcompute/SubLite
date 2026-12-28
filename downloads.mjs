@@ -1,18 +1,21 @@
 const dayOf = (time) => Math.floor(time / 86400000);
 const oldestDay = (time) => dayOf(time) - 29;
 const clients = [
-  [/flclash/i, "FlClash"],
-  [/clash[ /-]*verge/i, "Clash Verge"],
-  [/clash[ /-]*meta/i, "Clash Meta"],
-  [/mihomo/i, "Mihomo"],
-  [/clash/i, "Clash"],
-  [/sing-box/i, "sing-box"],
-  [/xray/i, "Xray"],
-  [/stash/i, "Stash"],
-  [/surge/i, "Surge"],
-  [/loon/i, "Loon"],
-  [/quantumult/i, "Quantumult X"],
-  [/shadowrocket/i, "Shadowrocket"],
+  [/\bstash\b/i, "Stash", "Stash"],
+  [/\bshadowrocket\b/i, "Shadowrocket"],
+  [/\bsurge\b/i, "Surge", "Surge"],
+  [/\bloon\b/i, "Loon", "Loon"],
+  [/\bquantumult(?:%20|[ ._-])*x\b/i, "Quantumult X", "Quantumult X"],
+  [/\bflclash\b/i, "FlClash", "Mihomo / Clash"],
+  [/\bclash[ ._/-]*verge(?:[ ._-]*rev)?\b/i, "Clash Verge", "Mihomo / Clash"],
+  [/\bclash[ ._/-]*meta\b/i, "Clash Meta", "Mihomo / Clash"],
+  [/\bmihomo\b/i, "Mihomo", "Mihomo / Clash"],
+  [/\bclash/i, "Clash", "Mihomo / Clash"],
+  [/\b(?:sing[ ._-]?box\b|sf[aimt]\/)/i, "sing-box", "sing-box"],
+  [/\bv2rayng\b/i, "v2rayNG"],
+  [/\bv2rayn\b/i, "v2rayN"],
+  [/\bxray\b/i, "Xray"],
+  [/\bquantumult\b/i, "Quantumult"],
   [/\bedg[aeios]*\//i, "Edge"],
   [/firefox\//i, "Firefox"],
   [/(?:chrome|crios|chromium)\//i, "Chrome"],
@@ -21,28 +24,31 @@ const clients = [
   [/\bwget\//i, "Wget"],
 ];
 const platforms = [
-  [/iphone|ipad|\bios\b/i, "iOS"],
+  [/\bappletv|\btvos\b/i, "tvOS"],
+  [/\bipad/i, "iPadOS"],
+  [/iphone|ipod|\bios\b/i, "iOS"],
   [/android/i, "Android"],
   [/windows/i, "Windows"],
-  [/macintosh|mac os|macos|darwin/i, "macOS"],
+  [/\b(?:macintosh|macos|mac)\b/i, "macOS"],
   [/linux/i, "Linux"],
 ];
 
-function clientLabel(userAgent) {
+export function identifyClient(userAgent) {
   const ua = (userAgent || "").slice(0, 512);
-  const client = clients.find(([pattern]) => pattern.test(ua))?.[1] || "未知客户端";
+  const [, name = "未知客户端", format = "Base64"] =
+    clients.find(([pattern]) => pattern.test(ua)) || [];
   const platform = platforms.find(([pattern]) => pattern.test(ua))?.[1];
-  return platform ? client + " · " + platform : client;
+  return { label: platform ? name + " · " + platform : name, format };
 }
 
-export async function recordDownload(db, sub, device, fmt, userAgent) {
+export async function recordDownload(db, sub, device, fmt, client) {
   const now = Date.now();
   await db.prepare(
     `INSERT INTO download_activity(subscription, device, fmt, client, day, seen, pulls)
      VALUES (?, ?, ?, ?, ?, ?, 1)
      ON CONFLICT(subscription, device, fmt, client, day) DO UPDATE SET
        seen = max(seen, excluded.seen), pulls = pulls + 1`,
-  ).bind(sub.downloadId || sub.id, device, fmt, clientLabel(userAgent), dayOf(now), now).run();
+  ).bind(sub.downloadId || sub.id, device, fmt, client, dayOf(now), now).run();
 }
 
 export async function listDownloads(db, sub) {

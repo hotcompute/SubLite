@@ -221,6 +221,77 @@ test("save returns just the signed link and device downloads can be reviewed and
   assert.equal((await pull(second.link)).status, 404);
   assert.equal((await (await post("downloads", { id: sub.id })).json()).find((row) => row.device===id).pulls, 2);
 });
+test("auto links select a client format and count the delivered format for the signed device", async () => {
+  const { env, db, state, sub } = setup();
+  const device = crypto.randomUUID();
+  sub.devices = [{ id: device, name: "测试设备" }];
+  assert.equal(await save(env, state, 0, "save"), 1);
+  const signedLink = await api(new Request("https://panel.example.com/api/link", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json", origin: "https://panel.example.com",
+      "x-sublite-ui": "1", "sec-fetch-site": "same-origin",
+    },
+    body: JSON.stringify({ id: sub.id, device }),
+  }), env);
+  assert.equal(signedLink.status, 200);
+  const url = new URL((await signedLink.json()).link);
+  const pull = (userAgent) => app.fetch(new Request(url, {
+    headers: userAgent ? { "User-Agent": userAgent } : {},
+  }), env);
+  const shadowrocket = "Shadowrocket/2.2.70 (iPhone; iOS 18)";
+  const cases = [
+    [shadowrocket, "Base64", "Shadowrocket · iOS"],
+    ["Shadowrocket/2.2.70 (iPad13,4; iOS 18)", "Base64", "Shadowrocket · iPadOS"],
+    ["Shadowrocket/2.2.70 AppleTV14,1", "Base64", "Shadowrocket · tvOS"],
+    ["Clash.Meta/1.19.0 Linux", "Mihomo / Clash", "Clash Meta · Linux"],
+    ["ClashVergeRev/2.4 Windows", "Mihomo / Clash", "Clash Verge · Windows"],
+    ["ClashForWindows/0.20.39", "Mihomo / Clash", "Clash · Windows"],
+    ["Stash/3.0 Macintosh", "Stash", "Stash · macOS"],
+    ["SFA/1.12 Android", "sing-box", "sing-box · Android"],
+    ["Quantumult%20X/1.5 iPhone", "Quantumult X", "Quantumult X · iOS"],
+    ["Surge/6.0 Mac OS X", "Surge", "Surge · macOS"],
+    ["Loon/3.2 iPhone", "Loon", "Loon · iOS"],
+    ["Mozilla/5.0 (Macintosh) Chrome/130", "Base64", "Chrome · macOS"],
+    [undefined, "Base64", "未知客户端"],
+  ];
+  url.searchParams.set("fmt", "auto");
+  for (const [userAgent, fmt] of cases) {
+    const response = await pull(userAgent);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("vary"), "User-Agent");
+    const body = await response.text();
+    assert.equal(body, format(state, sub, fmt).body);
+    if (fmt === "Base64") assert.equal(Buffer.from(body, "base64").toString(), raw);
+  }
+  assert.deepEqual(db.prepare("SELECT device, fmt, client, pulls FROM download_activity ORDER BY rowid").all()
+    .map((row) => Object.values(row)), cases.map(([, fmt, label]) => [device, fmt, label, 1]));
+
+  url.searchParams.set("fmt", "Shadowrocket");
+  const config = await pull(shadowrocket);
+  assert.equal(config.status, 200);
+  assert.equal(config.headers.get("vary"), null);
+  assert.match(await config.text(), /^\[Proxy\]/);
+  url.searchParams.delete("fmt");
+  assert.equal(await (await pull(shadowrocket)).text(), raw);
+  url.searchParams.delete("device");
+  url.searchParams.set("fmt", "auto");
+  assert.equal((await pull(shadowrocket)).status, 404);
+  assert.equal((await load(env)).revision, 1);
+});
+
+test("each configuration uses its own template when exported for a different client", () => {
+  const { state, sub } = setup();
+  sub.fmt = "sing-box";
+  sub.rule = "全局代理";
+  sub.rulesByFormat = { Stash: "全局代理" };
+  assert.deepEqual(JSON.parse(format(state, sub, sub.fmt).body).route.rules, []);
+  assert.deepEqual(parse(format(state, sub, "Stash").body).rules, ["MATCH,节点选择"]);
+  assert.ok(parse(format(state, sub, "Mihomo / Clash").body).rules.some(rule => rule.includes("chatgpt.com")));
+  assert.match(format(state, sub, "Quantumult X").body, /host-suffix,chatgpt\.com,/);
+  assert.equal(Buffer.from(format(state, sub, "Base64").body, "base64").toString(), raw);
+});
+
 test("feed parsing and clients", () => {
   const { sub, state } = setup();
   assert.equal(parseFeed(b64(bytes(raw)), "x").nodes.length, 1);

@@ -8,4 +8,4 @@ export {
   isSubscriptionURL,
 } from "./state.mjs";
 export { format, autoRegion, selectNodes, resolveRules } from "./formats.mjs";
-export { smartCatalog, smartBindings, subscriptionTemplate } from "./presets.mjs";
+export { autoSubscriptionFormat, smartCatalog, smartBindings, subscriptionTemplate } from "./presets.mjs";
