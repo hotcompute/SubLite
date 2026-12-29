@@ -414,6 +414,39 @@ test("sing-box keeps explicitly bound remote rules alongside offline defaults", 
   assert.ok(route.rules.some(rule => rule.domain_suffix?.includes("youtube.com")));
 });
 
+test("sing-box has independent AI, Netflix, and media selectors with saved overrides taking precedence", () => {
+  const { state, sub } = setup();
+  const fmt = "sing-box";
+  state.nodes = parseFeed("trojan://fixture@hk.example.org:443#AI%20%E6%9C%8D%E5%8A%A1\n" +
+    "trojan://fixture@jp.example.org:443#JP01", "fixture").nodes;
+  sub.policyPlugin = "stable-v1";
+  const make = () => JSON.parse(format(state, sub, fmt).body);
+  const target = (config, host) => config.route.rules.find(rule => rule.domain_suffix?.includes(host));
+  const initial = make();
+  const ai = target(initial, "chatgpt.com").outbound;
+  assert.equal(ai, "AI 服务 2");
+  for (const [tag, domains] of [[ai, ["claude.ai", "gemini.google.com", "sora.com", "openrouter.ai"]],
+    ["Netflix", ["netflix.com", "fast.com"]], ["流媒体", ["youtube.com", "disneyplus.com", "tv.apple.com", "dazn.com"]]]) {
+    const group = initial.outbounds.find(out => out.tag === tag);
+    assert.equal(group.type, "selector");
+    assert.equal(group.default, "节点选择");
+    assert.deepEqual(group.outbounds, ["节点选择", "AI 服务", "JP01", "direct"]);
+    for (const domain of domains) assert.equal(target(initial, domain).outbound, tag);
+  }
+  assert.equal(initial.outbounds.filter(out => out.type === "urltest").length, 1);
+  assert.deepEqual(initial.route.rule_set, []);
+  assert.equal(target(initial, "google.com").outbound, "节点选择");
+
+  sub.policyByFormat = { [fmt]: { preset: "stable-v1", mode: "manual", final: "直连",
+    targets: { ai: "代理", netflix: "region:日本", media: "拒绝" } } };
+  const overridden = make();
+  assert.equal(target(overridden, "chatgpt.com").outbound, "节点选择");
+  assert.equal(target(overridden, "netflix.com").outbound, "JP01");
+  assert.equal(target(overridden, "youtube.com").action, "reject");
+  assert.equal(overridden.route.final, "direct");
+  assert.equal(overridden.outbounds.some(out => [ai, "Netflix", "流媒体"].includes(out.tag)), false);
+});
+
 test("default client profiles and counters survive loss of GitHub, the primary host, or a rule mirror", async (t) => {
   const { env, db, state, sub } = setup();
   env.SUB_BACKUP_HOST = "backup.example.com";

@@ -42,6 +42,17 @@ export const defaultPolicyDomains = new Map(policyServices.map(({ id, seed }) =>
   ...new Set([...seed, ...offlineGroups[id].flatMap(group => smartServiceDomains.get(group))]),
 ]]));
 
+// Keep these supplemental domains small enough to ship with every profile.
+export const singBoxServices = {
+  ai: { tag: "AI 服务", domains: ["sora.com", "chatgpt.livekit.cloud", "host.livekit.cloud", "turn.livekit.cloud",
+    "openrouter.ai", "cohere.com", "cohere.ai"] },
+  netflix: { tag: "Netflix", domains: ["fast.com", "nflxsearch.net"] },
+  media: { tag: "流媒体", domains: ["tv.apple.com", "crunchyroll.com", "paramountplus.com", "peacocktv.com",
+    "dazn.com", "dazn-api.com", "dazndn.com"] },
+};
+export const singBoxPolicyDomains = new Map(Object.entries(singBoxServices).map(([id, { domains }]) =>
+  [id, [...new Set([...defaultPolicyDomains.get(id), ...domains])]]));
+
 export function clientPolicy(sub, fmt) {
   const configured = sub.policyByFormat?.[fmt];
   return {

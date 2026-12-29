@@ -1,7 +1,7 @@
 import { check, bytes, b64, decode, sourceURL } from "./state.mjs";
 
 import { smartBindings, smartCatalog, subscriptionTemplate, supported } from "./presets.mjs";
-import { clientPolicy, defaultPolicyDomains, policyServices, stablePolicy } from "./policy.mjs";
+import { clientPolicy, defaultPolicyDomains, policyServices, singBoxPolicyDomains, singBoxServices, stablePolicy } from "./policy.mjs";
 import { parserFields, resourceParser, ruleMirror } from "./distribution.mjs";
 export { supported };
 import { parseNode, canonicalParams } from "./links.mjs";
@@ -1304,6 +1304,15 @@ export function format(state, sub, fmt, { preview = false, mirror, useParser = f
       to = main;
       warnings.push(x.service.label + " 的自定义出口暂不可用，暂用节点选择");
     }
+    const service = sb && x.service ? singBoxServices[x.service.id] : undefined;
+    if (service && !Object.hasOwn(profile.targets, x.service.id)) {
+      to = service.tag;
+      for (let suffix = 2; used.has(to); suffix++) to = service.tag + " " + suffix;
+      used.add(to);
+      // Follow the existing main group by default. Selecting a node here changes
+      // only this service and uses the original test group without extra probes.
+      groups.push({ name: to, members: [main, ...pool, "direct"] });
+    }
     if (!compact && to === main && x.id === "smart-" + fmt + "-" + x.group &&
       Object.hasOwn(names, x.group) && !groups.some((g) => g.name === names[x.group])) {
       to = names[x.group];
@@ -1312,7 +1321,8 @@ export function format(state, sub, fmt, { preview = false, mirror, useParser = f
     }
     routeSummary?.push({ name: x.name, target: to });
     if (x.service) {
-      const domains = keepExistingLocalDomains ? x.service.seed : defaultPolicyDomains.get(x.service.id);
+      const domains = service ? singBoxPolicyDomains.get(x.service.id)
+        : keepExistingLocalDomains ? x.service.seed : defaultPolicyDomains.get(x.service.id);
       if (sb) {
         rules.push(["DOMAIN-SUFFIX", domains, to]);
       } else {
