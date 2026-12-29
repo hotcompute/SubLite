@@ -1,0 +1,87 @@
+{
+  "version": 1,
+  "sources": [
+    {
+      "repository": "https://github.com/v2fly/domain-list-community",
+      "commit": "f2ddae41185eac49c2c39d5dd8438dd833e19ced",
+      "license": "LICENSE-v2fly.txt"
+    },
+    {
+      "repository": "https://github.com/Loyalsoldier/clash-rules/tree/release",
+      "commit": "14a06f47d027aa97cf607fd0bb60642b71d372ee",
+      "license": "LICENSE-Loyalsoldier.txt",
+      "files": [
+        "china.yaml",
+        "china.json",
+        "china.list",
+        "china.qx.list"
+      ]
+    }
+  ],
+  "coverage": {
+    "ai": {
+      "exact": 11,
+      "suffix": 38,
+      "ipCIDRs": 0,
+      "unsupported": 1
+    },
+    "netflix": {
+      "exact": 0,
+      "suffix": 24,
+      "ipCIDRs": 0,
+      "unsupported": 4
+    },
+    "media": {
+      "exact": 19,
+      "suffix": 424,
+      "ipCIDRs": 0,
+      "unsupported": 1
+    },
+    "social": {
+      "exact": 2,
+      "suffix": 48,
+      "ipCIDRs": 0,
+      "unsupported": 0
+    },
+    "developer": {
+      "exact": 159,
+      "suffix": 862,
+      "ipCIDRs": 0,
+      "unsupported": 1
+    },
+    "china": {
+      "exact": 51,
+      "suffix": 8194,
+      "ipCIDRs": 5404,
+      "unsupported": 3
+    }
+  },
+  "sha256": {
+    "ai.yaml": "40b88195feb0d3cb274021ae4eebe304781d660e755bc061fcd2c73644e17a68",
+    "ai.json": "257ee43af596f4b892fca6fd6e33ac02d1fc8fb211a0c6003dc4615ba4235ee9",
+    "ai.list": "f2a806c35bc21d9b9012707d5bd88f45df0d1a676d18e9e101c757c9502a0cfe",
+    "ai.qx.list": "c79e627578f65be840ceff58cc4dd5741363398ed0a5c95f8e816ded9d51eb43",
+    "netflix.yaml": "71a22cc5d5e6ec02366d245ed49c1a60f053a02895e4ceece0870060ccd76eb9",
+    "netflix.json": "5b125c5c8279fb4cd4dbca575d5c8ce65ac1144aaccbdd9e35b618e20a5ddc93",
+    "netflix.list": "3de90a5741f543406544a82c3aa4b3f2b0f59f3dcdd20b997d15f6b408d6d8fd",
+    "netflix.qx.list": "db762f90be4d2808f8fc06c06bea4885c874adecfa08d0cdcc5c182aa81b132b",
+    "media.yaml": "7c61dd76bbac4a34a90987ab83dc7a8cfc4bc05281efeecd2ffd60e54ab097c7",
+    "media.json": "23b4aa178ac55d9a7c25eebe633c92f67dca777196dd40e4fed9a5fe2b0a5c4a",
+    "media.list": "ee2580c35edd6144163781c4c9cbee9aa0e4bb0c883b48c7057c1639b0b4d7e2",
+    "media.qx.list": "2ae3f812b8eb3b0e082ae8a98b6919e9a0d2eaabd61165b16c450ae6dce4ee48",
+    "social.yaml": "3b0e5d350fe3dd9a3c64164e7f1c7ded183d8f8c2f39454067dbc9f1eb63435e",
+    "social.json": "26bd499941e9f32d718a83b81895acc42a2f03913807bb3f219fa104e0365c9f",
+    "social.list": "ccdd2d16af1a69786fe01a36a8d1beb10fe84e0c60e160abca3ed491a472d15b",
+    "social.qx.list": "8c31a7a2fccbea11e876c5d4bef8ba499392b34c26097c0a967e43c34c64d5cc",
+    "developer.yaml": "0871eab0469796ffc328049b28ef2909b035cd16ba4fa63e836379c107cf8be1",
+    "developer.json": "a5a295e9a9f3fc8c4d3eb09783fce63470ad6ec30540c38fc2f6a2699d5d73d4",
+    "developer.list": "6829a08f1e018cedd9532a002acc0f873950357cbeae5690b1a5168369f6523d",
+    "developer.qx.list": "d9c5b2ee76d449abf805e342df25a3e3480a9eb3c9ffa81d9017e1bac7a3e477",
+    "china.yaml": "f054e382ecd7c0dca235748d43d14343020eaa07d15d41d9db0d2d7a07f4659d",
+    "china.json": "c75a054c7873aa4cfc9bb9c63526d8352f714030cbfa992d7b7a2371b9d573c4",
+    "china.list": "074e25ed70336e9152c576cbe9b4ffed547ea9b88d02fc0634420aa639cdf47b",
+    "china.qx.list": "5a42b841faa7d9691e94bb45369d0771664bceaeb7f90b9e267c1d61136b0906",
+    "LICENSE-v2fly.txt": "b9d84a22870d3f21c91a4c6e410c9cc51d00902f5233ad0c84011479244bf7d2",
+    "LICENSE-Loyalsoldier.txt": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+  }
+}
