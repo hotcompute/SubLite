@@ -619,6 +619,7 @@ payload:
   - DOMAIN-SUFFIX,aihuishou.com
   - DOMAIN-SUFFIX,aiketour.com
   - DOMAIN-SUFFIX,aiops.com
+  - DOMAIN-SUFFIX,aipage.cn
   - DOMAIN-SUFFIX,aipage.com
   - DOMAIN-SUFFIX,aipai.com
   - DOMAIN-SUFFIX,aiqicha.baidu.com
@@ -750,6 +751,12 @@ payload:
   - DOMAIN-SUFFIX,allflow.cn
   - DOMAIN-SUFFIX,allhistory.com
   - DOMAIN-SUFFIX,alloyteam.com
+  - DOMAIN-SUFFIX,allsaints.group
+  - DOMAIN-SUFFIX,allsaints.site
+  - DOMAIN-SUFFIX,allsaints.tv
+  - DOMAIN-SUFFIX,allsaintsapp.cn
+  - DOMAIN-SUFFIX,allsaintsm.com
+  - DOMAIN-SUFFIX,allsaintsmusic.com
   - DOMAIN-SUFFIX,allwinnertech.com
   - DOMAIN-SUFFIX,allyes.com
   - DOMAIN-SUFFIX,alookweb.com
@@ -864,6 +871,11 @@ payload:
   - DOMAIN-SUFFIX,asklink.com
   - DOMAIN-SUFFIX,asktug.com
   - DOMAIN-SUFFIX,asmlink.cn
+  - DOMAIN-SUFFIX,asofme.cn
+  - DOMAIN-SUFFIX,asofme.com
+  - DOMAIN-SUFFIX,asofone.cn
+  - DOMAIN-SUFFIX,asofone.com
+  - DOMAIN-SUFFIX,asofone.xyz
   - DOMAIN-SUFFIX,astral-vector.com
   - DOMAIN-SUFFIX,atatech.org
   - DOMAIN-SUFFIX,atianqi.com
@@ -935,6 +947,7 @@ payload:
   - DOMAIN-SUFFIX,baidupan.com
   - DOMAIN-SUFFIX,baidupcs.com
   - DOMAIN-SUFFIX,baidustatic.com
+  - DOMAIN-SUFFIX,baiduyijian.com
   - DOMAIN-SUFFIX,baiduyuncdn.cn
   - DOMAIN-SUFFIX,baiduyuncdn.com
   - DOMAIN-SUFFIX,baiduyuncdn.net
@@ -1001,6 +1014,7 @@ payload:
   - DOMAIN-SUFFIX,bce-cdn.com
   - DOMAIN-SUFFIX,bce-cdn.net
   - DOMAIN-SUFFIX,bcebos.com
+  - DOMAIN-SUFFIX,bcehost.com
   - DOMAIN-SUFFIX,bcelive.com
   - DOMAIN-SUFFIX,bcfmglobal.com
   - DOMAIN-SUFFIX,bcvbw.com
@@ -1465,6 +1479,7 @@ payload:
   - DOMAIN-SUFFIX,cd.file.myqcloud.com
   - DOMAIN-SUFFIX,cd120.com
   - DOMAIN-SUFFIX,cd120.info
+  - DOMAIN-SUFFIX,cddyjy.com
   - DOMAIN-SUFFIX,cdkeynogap.com
   - DOMAIN-SUFFIX,cdn-go.cn
   - DOMAIN-SUFFIX,cdn20.com
@@ -1643,6 +1658,7 @@ payload:
   - DOMAIN-SUFFIX,cgames.com
   - DOMAIN-SUFFIX,cgbchina.com.cn
   - DOMAIN-SUFFIX,cgigc.com.cn
+  - DOMAIN-SUFFIX,cgsan.com
   - DOMAIN-SUFFIX,cgws.com
   - DOMAIN-SUFFIX,cgyouxi.com
   - DOMAIN-SUFFIX,ch.com
@@ -1664,6 +1680,7 @@ payload:
   - DOMAIN-SUFFIX,chaoxingv.com
   - DOMAIN-SUFFIX,chashebao.com
   - DOMAIN-SUFFIX,chaspark.com
+  - DOMAIN-SUFFIX,chat.baidu.com
   - DOMAIN-SUFFIX,chat.top
   - DOMAIN-SUFFIX,chatdrama.cn
   - DOMAIN-SUFFIX,chatdrama.net
@@ -1985,6 +2002,7 @@ payload:
   - DOMAIN-SUFFIX,cmvideo.cn
   - DOMAIN-SUFFIX,cn
   - DOMAIN-SUFFIX,cn-beijing.aliyuncs.com
+  - DOMAIN-SUFFIX,cn-beijing.maas.aliyuncs.com
   - DOMAIN-SUFFIX,cn-chengdu.aliyuncs.com
   - DOMAIN-SUFFIX,cn-guangzhou.aliyuncs.com
   - DOMAIN-SUFFIX,cn-ha.mqtt.io.mi.com
@@ -2242,6 +2260,7 @@ payload:
   - DOMAIN-SUFFIX,cydiabc.top
   - DOMAIN-SUFFIX,cyol.com
   - DOMAIN-SUFFIX,cyol.net
+  - DOMAIN-SUFFIX,cysuo.com
   - DOMAIN-SUFFIX,cyts.com
   - DOMAIN-SUFFIX,cytxl.com.cn
   - DOMAIN-SUFFIX,cyzone.cn
@@ -2280,6 +2299,7 @@ payload:
   - DOMAIN-SUFFIX,daojia.com
   - DOMAIN-SUFFIX,daotudashi.com
   - DOMAIN-SUFFIX,daovoice.io
+  - DOMAIN-SUFFIX,dashscope.aliyuncs.com
   - DOMAIN-SUFFIX,data.pharmacodia.com
   - DOMAIN-SUFFIX,datacon.org.cn
   - DOMAIN-SUFFIX,dataeye.com
@@ -5000,6 +5020,7 @@ payload:
   - DOMAIN-SUFFIX,mingyuanfund.com
   - DOMAIN-SUFFIX,mingyuanyun.com
   - DOMAIN-SUFFIX,minhangshi.com
+  - DOMAIN-SUFFIX,minimax.cn
   - DOMAIN-SUFFIX,minimaxi.com
   - DOMAIN-SUFFIX,minitiao.com
   - DOMAIN-SUFFIX,mioffice.cn
@@ -5045,6 +5066,7 @@ payload:
   - DOMAIN-SUFFIX,modelarts-maas.cn
   - DOMAIN-SUFFIX,modelarts-maas.com
   - DOMAIN-SUFFIX,modelers.cn
+  - DOMAIN-SUFFIX,modelscope.cn
   - DOMAIN-SUFFIX,modernjs.cn
   - DOMAIN-SUFFIX,modex.com.cn
   - DOMAIN-SUFFIX,moedu.com
@@ -5657,6 +5679,7 @@ payload:
   - DOMAIN-SUFFIX,qianwen.aliyun.com
   - DOMAIN-SUFFIX,qianwen.com
   - DOMAIN-SUFFIX,qianwenai.com
+  - DOMAIN-SUFFIX,qianwenaiapi.com
   - DOMAIN-SUFFIX,qianxin.com
   - DOMAIN-SUFFIX,qianxincdn.com
   - DOMAIN-SUFFIX,qianxuecloud.com
@@ -6092,6 +6115,7 @@ payload:
   - DOMAIN-SUFFIX,si12333.cn
   - DOMAIN-SUFFIX,sichuanair.com
   - DOMAIN-SUFFIX,sifou.com
+  - DOMAIN-SUFFIX,siliconflow.cn
   - DOMAIN-SUFFIX,simei8.com
   - DOMAIN-SUFFIX,simuwang.com
   - DOMAIN-SUFFIX,sina
@@ -6507,6 +6531,7 @@ payload:
   - DOMAIN-SUFFIX,tencentcloudapi.com
   - DOMAIN-SUFFIX,tencentcloudclub.com
   - DOMAIN-SUFFIX,tencentcloudcr.com
+  - DOMAIN-SUFFIX,tencentcloudmaas.com
   - DOMAIN-SUFFIX,tencentcloudmarket.com
   - DOMAIN-SUFFIX,tencentcloudns.com
   - DOMAIN-SUFFIX,tencentcloudsec.com
@@ -6525,6 +6550,7 @@ payload:
   - DOMAIN-SUFFIX,tencentelasticsearch.com
   - DOMAIN-SUFFIX,tencentid.com
   - DOMAIN-SUFFIX,tencentidentity.com
+  - DOMAIN-SUFFIX,tencentmaas.com
   - DOMAIN-SUFFIX,tencentmiying.com
   - DOMAIN-SUFFIX,tencentmusic.com
   - DOMAIN-SUFFIX,tencentproxy.com
@@ -7795,6 +7821,7 @@ payload:
   - DOMAIN-SUFFIX,yiwanzhushou.com
   - DOMAIN-SUFFIX,yixc.com
   - DOMAIN-SUFFIX,yixi.tv
+  - DOMAIN-SUFFIX,yiyan.baidu.com
   - DOMAIN-SUFFIX,yiyaojd.com
   - DOMAIN-SUFFIX,yiyouliao.com
   - DOMAIN-SUFFIX,yizhibo.com

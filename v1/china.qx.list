@@ -618,6 +618,7 @@ host-suffix,aihst8.com,direct
 host-suffix,aihuishou.com,direct
 host-suffix,aiketour.com,direct
 host-suffix,aiops.com,direct
+host-suffix,aipage.cn,direct
 host-suffix,aipage.com,direct
 host-suffix,aipai.com,direct
 host-suffix,aiqicha.baidu.com,direct
@@ -749,6 +750,12 @@ host-suffix,allday.work,direct
 host-suffix,allflow.cn,direct
 host-suffix,allhistory.com,direct
 host-suffix,alloyteam.com,direct
+host-suffix,allsaints.group,direct
+host-suffix,allsaints.site,direct
+host-suffix,allsaints.tv,direct
+host-suffix,allsaintsapp.cn,direct
+host-suffix,allsaintsm.com,direct
+host-suffix,allsaintsmusic.com,direct
 host-suffix,allwinnertech.com,direct
 host-suffix,allyes.com,direct
 host-suffix,alookweb.com,direct
@@ -863,6 +870,11 @@ host-suffix,asklib.com,direct
 host-suffix,asklink.com,direct
 host-suffix,asktug.com,direct
 host-suffix,asmlink.cn,direct
+host-suffix,asofme.cn,direct
+host-suffix,asofme.com,direct
+host-suffix,asofone.cn,direct
+host-suffix,asofone.com,direct
+host-suffix,asofone.xyz,direct
 host-suffix,astral-vector.com,direct
 host-suffix,atatech.org,direct
 host-suffix,atianqi.com,direct
@@ -934,6 +946,7 @@ host-suffix,baidufree.com,direct
 host-suffix,baidupan.com,direct
 host-suffix,baidupcs.com,direct
 host-suffix,baidustatic.com,direct
+host-suffix,baiduyijian.com,direct
 host-suffix,baiduyuncdn.cn,direct
 host-suffix,baiduyuncdn.com,direct
 host-suffix,baiduyuncdn.net,direct
@@ -1000,6 +1013,7 @@ host-suffix,bce-cdn.cn,direct
 host-suffix,bce-cdn.com,direct
 host-suffix,bce-cdn.net,direct
 host-suffix,bcebos.com,direct
+host-suffix,bcehost.com,direct
 host-suffix,bcelive.com,direct
 host-suffix,bcfmglobal.com,direct
 host-suffix,bcvbw.com,direct
@@ -1464,6 +1478,7 @@ host-suffix,cczq.net,direct
 host-suffix,cd.file.myqcloud.com,direct
 host-suffix,cd120.com,direct
 host-suffix,cd120.info,direct
+host-suffix,cddyjy.com,direct
 host-suffix,cdkeynogap.com,direct
 host-suffix,cdn-go.cn,direct
 host-suffix,cdn20.com,direct
@@ -1642,6 +1657,7 @@ host-suffix,cg3da.com,direct
 host-suffix,cgames.com,direct
 host-suffix,cgbchina.com.cn,direct
 host-suffix,cgigc.com.cn,direct
+host-suffix,cgsan.com,direct
 host-suffix,cgws.com,direct
 host-suffix,cgyouxi.com,direct
 host-suffix,ch.com,direct
@@ -1663,6 +1679,7 @@ host-suffix,chaoxing.com,direct
 host-suffix,chaoxingv.com,direct
 host-suffix,chashebao.com,direct
 host-suffix,chaspark.com,direct
+host-suffix,chat.baidu.com,direct
 host-suffix,chat.top,direct
 host-suffix,chatdrama.cn,direct
 host-suffix,chatdrama.net,direct
@@ -1984,6 +2001,7 @@ host-suffix,cmread.com,direct
 host-suffix,cmvideo.cn,direct
 host-suffix,cn,direct
 host-suffix,cn-beijing.aliyuncs.com,direct
+host-suffix,cn-beijing.maas.aliyuncs.com,direct
 host-suffix,cn-chengdu.aliyuncs.com,direct
 host-suffix,cn-guangzhou.aliyuncs.com,direct
 host-suffix,cn-ha.mqtt.io.mi.com,direct
@@ -2241,6 +2259,7 @@ host-suffix,cyctapp.com,direct
 host-suffix,cydiabc.top,direct
 host-suffix,cyol.com,direct
 host-suffix,cyol.net,direct
+host-suffix,cysuo.com,direct
 host-suffix,cyts.com,direct
 host-suffix,cytxl.com.cn,direct
 host-suffix,cyzone.cn,direct
@@ -2279,6 +2298,7 @@ host-suffix,daogou.ai,direct
 host-suffix,daojia.com,direct
 host-suffix,daotudashi.com,direct
 host-suffix,daovoice.io,direct
+host-suffix,dashscope.aliyuncs.com,direct
 host-suffix,data.pharmacodia.com,direct
 host-suffix,datacon.org.cn,direct
 host-suffix,dataeye.com,direct
@@ -4999,6 +5019,7 @@ host-suffix,mingxuan.store,direct
 host-suffix,mingyuanfund.com,direct
 host-suffix,mingyuanyun.com,direct
 host-suffix,minhangshi.com,direct
+host-suffix,minimax.cn,direct
 host-suffix,minimaxi.com,direct
 host-suffix,minitiao.com,direct
 host-suffix,mioffice.cn,direct
@@ -5044,6 +5065,7 @@ host-suffix,modelarts-infer.com,direct
 host-suffix,modelarts-maas.cn,direct
 host-suffix,modelarts-maas.com,direct
 host-suffix,modelers.cn,direct
+host-suffix,modelscope.cn,direct
 host-suffix,modernjs.cn,direct
 host-suffix,modex.com.cn,direct
 host-suffix,moedu.com,direct
@@ -5656,6 +5678,7 @@ host-suffix,qianuni.com,direct
 host-suffix,qianwen.aliyun.com,direct
 host-suffix,qianwen.com,direct
 host-suffix,qianwenai.com,direct
+host-suffix,qianwenaiapi.com,direct
 host-suffix,qianxin.com,direct
 host-suffix,qianxincdn.com,direct
 host-suffix,qianxuecloud.com,direct
@@ -6091,6 +6114,7 @@ host-suffix,shzq.com,direct
 host-suffix,si12333.cn,direct
 host-suffix,sichuanair.com,direct
 host-suffix,sifou.com,direct
+host-suffix,siliconflow.cn,direct
 host-suffix,simei8.com,direct
 host-suffix,simuwang.com,direct
 host-suffix,sina,direct
@@ -6506,6 +6530,7 @@ host-suffix,tencentcloud.com,direct
 host-suffix,tencentcloudapi.com,direct
 host-suffix,tencentcloudclub.com,direct
 host-suffix,tencentcloudcr.com,direct
+host-suffix,tencentcloudmaas.com,direct
 host-suffix,tencentcloudmarket.com,direct
 host-suffix,tencentcloudns.com,direct
 host-suffix,tencentcloudsec.com,direct
@@ -6524,6 +6549,7 @@ host-suffix,tencenteiam.com,direct
 host-suffix,tencentelasticsearch.com,direct
 host-suffix,tencentid.com,direct
 host-suffix,tencentidentity.com,direct
+host-suffix,tencentmaas.com,direct
 host-suffix,tencentmiying.com,direct
 host-suffix,tencentmusic.com,direct
 host-suffix,tencentproxy.com,direct
@@ -7794,6 +7820,7 @@ host-suffix,yiwan.com,direct
 host-suffix,yiwanzhushou.com,direct
 host-suffix,yixc.com,direct
 host-suffix,yixi.tv,direct
+host-suffix,yiyan.baidu.com,direct
 host-suffix,yiyaojd.com,direct
 host-suffix,yiyouliao.com,direct
 host-suffix,yizhibo.com,direct
