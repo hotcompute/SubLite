@@ -241,6 +241,18 @@ test('cloud quick generation uses one save response and changes export format lo
  assert.equal(calls.join(','),'state,state')
 })()`))
 
+test('panel dispatches import and per-client policy actions after retiring the old controls',()=>runModalPanelTest(`
+ const called=[]
+ importNodes=()=>called.push('import')
+ editClientPolicy=index=>called.push('policy:'+index)
+ for(const action of ['importNodes()','editClientPolicy(2)']){
+  const button={dataset:{click:action},closest:()=>null}
+  const target={closest:selector=>selector==='[data-click]'?button:null}
+  for(const listener of listeners.click)listener({target,preventDefault(){}})
+ }
+ assert.equal(called.join(','),'import,policy:2')
+`))
+
 test('saving Mihomo rules preserves another format’s rule bindings and template',()=>runPanelTest(`
  const item={fmt:'sing-box',rule:'全局代理',external:[defaults('sing-box')[0],defaults('Mihomo / Clash')[0]]}
  const edit=bindRules(item,'Mihomo / Clash','智能分流',defaults('Mihomo / Clash'))

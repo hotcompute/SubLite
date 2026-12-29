@@ -1,6 +1,7 @@
 import { parseNode, nodeKey } from "./links.mjs";
 import { parse as yaml } from "yaml";
 import { supported } from "./presets.mjs";
+import { stablePolicy, validPolicyOverrides } from "./policy.mjs";
 const enc = new TextEncoder(),
   dec = new TextDecoder("utf-8", { fatal: true });
 export const bytes = (s) => enc.encode(s);
@@ -142,6 +143,8 @@ export function validate(s) {
     for (const key of ["filterAds", "strictTLS"])
       if (sub[key] !== undefined) check(typeof sub[key] === "boolean");
     if (sub.autoTest !== undefined) check(typeof sub.autoTest === "boolean");
+    if (sub.policyPlugin !== undefined) check(sub.policyPlugin === stablePolicy);
+    if (sub.policyByFormat !== undefined) check(validPolicyOverrides(sub.policyByFormat));
     if (sub.downloadId !== undefined)
       check(typeof sub.downloadId === "string" && /^[a-f0-9-]{36}$/i.test(sub.downloadId));
     if (sub.devices !== undefined)

@@ -1,6 +1,7 @@
 import { check, bytes, b64, decode, sourceURL } from "./state.mjs";
 
 import { smartBindings, smartCatalog, subscriptionTemplate, supported } from "./presets.mjs";
+import { clientPolicy, policyServices, ruleAssetOrigin, stablePolicy } from "./policy.mjs";
 export { supported };
 import { parseNode, canonicalParams } from "./links.mjs";
 const names = {
@@ -27,6 +28,10 @@ const names = {
   China: "国内网站",
 };
 const testURL = "https://www.gstatic.com/generate_204";
+const builtinTargets = { 直连: "DIRECT", 拒绝: "REJECT", 代理: "节点选择" };
+const builtinCatalogs = new Map(supported.map(fmt =>
+  [fmt, new Map(smartCatalog.filter(rule => rule.fmt === fmt).map(rule => [rule.id, rule]))]));
+const builtinBindings = new Map(supported.map(fmt => [fmt, smartBindings(fmt)]));
 function certificateHashes(value) {
   const list = String(value)
     .split(",")
@@ -902,7 +907,7 @@ function xOutbound(p) {
   }
   return result;
 }
-function xConfig(pairs, groups, rules, test) {
+function xConfig(pairs, groups, rules, test, final) {
   // Xray selectors are prefixes. Include the delimiter to isolate node 1 from 10.
   const tags = new Map(
     pairs.map(({ p }, i) => [p.name, "线路" + i + "·" + p.name]),
@@ -959,7 +964,7 @@ function xConfig(pairs, groups, rules, test) {
   routing.rules.push({
     type: "field",
     network: "tcp,udp",
-    ...dest("节点选择"),
+    ...dest(final),
   });
   return {
     outbounds,
@@ -1027,18 +1032,37 @@ export function selectNodes(state, sub, inspectTLS = true) {
   return { candidates, nodes, flagged, ads, strict };
 }
 
-export function resolveRules(state, sub, fmt) {
-  const catalog = new Map();
-  for (const rule of [...smartCatalog, ...(state.catalog || []), ...(state.custom || [])]) {
-    if (rule.fmt === fmt && !catalog.has(rule.id)) catalog.set(rule.id, rule);
+export function resolveRules(state, sub, fmt, profile = clientPolicy(sub, fmt)) {
+  if (profile.preset === "empty") return [];
+  let catalog = builtinCatalogs.get(fmt);
+  if (sub.external?.length && (state.catalog?.length || state.custom?.length)) {
+    catalog = new Map(catalog);
+    for (const rule of [...(state.catalog || []), ...(state.custom || [])]) {
+      if (rule.fmt === fmt && !catalog.has(rule.id)) catalog.set(rule.id, rule);
+    }
   }
-  const bindings = (sub.external || []).filter((binding) => catalog.has(binding.id));
-  const effective = bindings.length || subscriptionTemplate(sub, fmt) !== "智能分流"
-    ? bindings : smartBindings(fmt);
-  return effective.map((binding) => ({ rule: catalog.get(binding.id), binding }));
+  const bindings = (sub.external || []).filter((binding) => catalog?.has(binding.id));
+  if (profile.preset === "legacy") {
+    const effective = bindings.length || subscriptionTemplate(sub, fmt) !== "智能分流"
+      ? bindings : builtinBindings.get(fmt) ?? [];
+    return effective.map((binding) => ({ rule: catalog.get(binding.id), binding }));
+  }
+  const defaults = profile.preset === stablePolicy ? builtinBindings.get(fmt) ?? [] : [];
+  const stock = defaults.length > 0 && bindings.length === defaults.length && bindings.every((entry, index) =>
+    entry.id === defaults[index].id && (entry.target || entry.policy) === defaults[index].target);
+  const result = (stock ? [] : bindings)
+    .map((binding) => ({ rule: catalog.get(binding.id), binding }));
+  if (profile.preset === stablePolicy) {
+    for (const service of policyServices) {
+      const target = profile.targets[service.id] ?? service.target;
+      result.push({ rule: { id: "stable-" + service.id, name: service.label, service },
+        binding: { target, policy: target } });
+    }
+  }
+  return result;
 }
 
-export function format(state, sub, fmt) {
+export function format(state, sub, fmt, { preview = false } = {}) {
   check(supported.includes(fmt), "format");
   const { candidates, nodes, flagged, ads, strict } = selectNodes(state, sub);
   check(candidates.length, "empty");
@@ -1077,7 +1101,12 @@ export function format(state, sub, fmt) {
   const main = "节点选择",
     manual = "手动选择",
     auto = "自动选择",
-    test = sub.autoTest !== false;
+    failover = "故障转移";
+  const profile = clientPolicy(sub, fmt);
+  const compact = profile.preset !== "legacy" || profile.mode === "priority";
+  const test = profile.mode === "latency" || profile.mode === "priority";
+  const priority = profile.mode === "priority";
+  const final = builtinTargets[profile.final];
   const pairs = [],
     used = new Set([
       main,
@@ -1162,15 +1191,20 @@ export function format(state, sub, fmt) {
     throw e;
   }
   const pool = pairs.map((x) => x.p.name);
-  const options = test ? [auto, manual] : [manual];
-  const groups = [
-    { name: main, members: [...options, ...pool] },
+  const options = test ? [priority ? failover : auto, manual] : [manual];
+  const directGroup = compact && (!test || qx);
+  const groups = directGroup ? [
+    { name: main, members: pool, auto: test && !priority, failover: priority },
+  ] : [
+    { name: main, members: compact ? options : [...options, ...pool] },
     { name: manual, members: pool },
   ];
-  if (test) groups.push({ name: auto, members: pool, auto: true });
+  if (!directGroup && test) groups.push(priority
+    ? { name: failover, members: pool, failover: true }
+    : { name: auto, members: pool, auto: true });
 
-  if (test && (clash || sb || xr)) {
-    const extra = [{ name: "故障转移", members: pool, failover: true }];
+  if (!compact && test && (clash || sb || xr)) {
+    const extra = [{ name: failover, members: pool, failover: true }];
     for (const [r] of regions) {
       const members = pool.filter((n) => autoRegion(n) === r);
       if (members.length) extra.push({ name: r + "自动", members, auto: true });
@@ -1179,83 +1213,105 @@ export function format(state, sub, fmt) {
     options.push(...extra.map((g) => g.name));
     groups[0].members = [...options, clash ? "DIRECT" : "direct", ...pool];
   }
-  const rules = [],
-    remote = {},
-    singSets = [];
-  for (const { rule: x, binding: e } of resolveRules(state, sub, fmt)) {
+  const rules = [], remote = {}, singSets = [], iniSets = [];
+  const routeSummary = preview ? [] : undefined;
+  const chosenTargets = new Map();
+  function resolveTarget(target) {
+    if (Object.hasOwn(builtinTargets, target)) return builtinTargets[target];
+    if (chosenTargets.has(target)) return chosenTargets.get(target);
+    if (target.startsWith("auto:")) {
+      const label = target.slice(5);
+      const g = groups.find((g) => g.name === label && (g.auto || g.failover));
+      if (g) return label;
+      const available = label === failover ? pool : pool.filter(n => autoRegion(n) + "自动" === label);
+      check(available.length, "target");
+      if (!test) return available[0];
+      check(compact && (label !== failover || clash || fmt === "Surge" || fmt === "Loon" || qx), "target");
+      groups.push({ name: label, members: available, auto: label !== failover, failover: label === failover });
+      return label;
+    }
+    const match = (state.subs || []).find((t) => "c:" + t.id === target);
+    const members = pairs
+      .filter(({ n, p }) =>
+        target === "n:" + n.uid ||
+        target === "g:来源 · " + n.src ||
+        target.toLowerCase() === "g:协议 · " + p.type ||
+        (target.startsWith("g:地区 · ") && n.name.includes(target.split(" ").pop())) ||
+        (target.startsWith("region:") && autoRegion(p.name) === target.slice(7)) ||
+        match?.ids?.includes(n.uid))
+      .map((x) => x.p.name);
+    check(members.length, "target");
+    if (members.length === 1) return members[0];
+    let to = "自定义组 " + groups.length;
+    while (used.has(to)) to += "组";
+    used.add(to);
+    groups.push({ name: to, members });
+    if (compact) chosenTargets.set(target, to);
+    return to;
+  }
+  const mapQX = (target) => ["DIRECT", "REJECT"].includes(target) ? target.toLowerCase() : target;
+  function addRemote(url, to, kind, stable = false) {
+    if (xr) throw Error("Xray 需要内嵌规则");
+    check(!/[,\s]/.test(url.href), "format");
+    const tag = "set" + (Object.keys(remote).length + singSets.length + iniSets.length);
+    if (clash) {
+      remote[tag] = {
+        type: "http",
+        behavior: stable ? "classical" : kind.includes("domain") ? "domain" : "classical",
+        format: url.pathname.endsWith(".list") ? "text" : "yaml",
+        url: url.href,
+        path: "./rules/" + tag + ".yaml",
+        interval: 86400,
+      };
+      rules.push(["RULE-SET", tag, to]);
+    } else if (sb) {
+      singSets.push({
+        type: "remote", tag, format: url.pathname.endsWith(".srs") ? "binary" : "source",
+        url: url.href, download_detour: "direct", update_interval: "1d",
+      });
+      rules.push(["RULE-SET", tag, to]);
+    } else if (qx) {
+      iniSets.push(url.href + ", tag=" + tag + ", force-policy=" + mapQX(to) + ", enabled=true");
+    } else if (fmt === "Loon" && stable) {
+      iniSets.push(url.href + ", policy=" + to + ", tag=" + tag + ", enabled=true");
+    } else {
+      rules.push(["RULE-SET", url.href, to]);
+    }
+  }
+  if (profile.preset === stablePolicy) {
+    rules.push(["DOMAIN-SUFFIX", "local", "DIRECT"], ["DOMAIN", "localhost", "DIRECT"]);
+    const localAddressRuleOptions = clash || ["Surge", "Loon", "Shadowrocket"].includes(fmt)
+      ? ["no-resolve"] : [];
+    for (const cidr of ["10.0.0.0/8", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16"])
+      rules.push(["IP-CIDR", cidr, "DIRECT", ...localAddressRuleOptions]);
+  }
+  for (const { rule: x, binding: e } of resolveRules(state, sub, fmt, profile)) {
     const target = e.target || e.policy;
-    let to = { 直连: "DIRECT", 拒绝: "REJECT", 代理: main }[target];
-    if (
-      to === main &&
-      x.id === "smart-" + fmt + "-" + x.group &&
-      Object.hasOwn(names, x.group) &&
-      !groups.some((g) => g.name === names[x.group])
-    ) {
+    let to;
+    try {
+      to = resolveTarget(target);
+    } catch (error) {
+      if (!x.service || error.message !== "target") throw error;
+      to = main;
+      warnings.push(x.service.label + " 的自定义出口暂不可用，暂用节点选择");
+    }
+    if (!compact && to === main && x.id === "smart-" + fmt + "-" + x.group &&
+      Object.hasOwn(names, x.group) && !groups.some((g) => g.name === names[x.group])) {
       to = names[x.group];
       used.add(to);
       groups.push({ name: to, members: [main, ...options, ...pool] });
     }
-    if (target.startsWith("auto:")) {
-      const label = target.slice(5);
-      const g = groups.find((g) => g.name === label && (g.auto || g.failover));
-      if (g) to = label;
-      else if (!test) {
-        const available =
-          label === "故障转移"
-            ? pool
-            : pool.filter((n) => autoRegion(n) + "自动" === label);
-        check(available.length, "target");
-        to = available[0];
-      } else throw Error("目标测速组无可用节点");
-    }
-    if (!to) {
-      const match = state.subs.find((t) => "c:" + t.id === target);
-      const members = pairs
-        .filter(
-          ({ n, p }) =>
-            target === "n:" + n.uid ||
-            target === "g:来源 · " + n.src ||
-            target.toLowerCase() === "g:协议 · " + p.type ||
-            (target.startsWith("g:地区 · ") &&
-              n.name.includes(target.split(" ").pop())) ||
-            match?.ids?.includes(n.uid),
-        )
-        .map((x) => x.p.name);
-      check(members.length, "target");
-      if (members.length === 1) to = members[0];
-      else {
-        to = "自定义组 " + groups.length;
-        while (used.has(to)) to += "组";
-        used.add(to);
-        groups.push({ name: to, members });
+    routeSummary?.push({ name: x.name, target: to });
+    if (x.service) {
+      for (const host of x.service.seed) rules.push(["DOMAIN-SUFFIX", host, to]);
+      if (!xr) {
+        const suffix = clash ? ".yaml" : sb ? ".json" : qx ? ".qx.list" : ".list";
+        addRemote(new URL(x.service.id + suffix, ruleAssetOrigin), to, "", true);
       }
+      continue;
     }
     if (x.content.startsWith("https://")) {
-      if (xr) throw Error("Xray 需要内嵌规则");
-      const u = sourceURL(x.content);
-      const tag = "set" + (Object.keys(remote).length + singSets.length);
-      if (clash) {
-        remote[tag] = {
-          type: "http",
-          behavior: x.kind.includes("domain") ? "domain" : "classical",
-          format: u.pathname.endsWith(".list") ? "text" : "yaml",
-          url: u.href,
-          path: "./rules/" + tag + ".yaml",
-          interval: 86400,
-        };
-        rules.push(["RULE-SET", tag, to]);
-      } else if (sb) {
-        singSets.push({
-          type: "remote",
-          tag,
-          format: u.pathname.endsWith(".srs") ? "binary" : "source",
-          url: u.href,
-          download_detour: "direct",
-        });
-        rules.push(["RULE-SET", tag, to]);
-      } else if (!qx && !/[,\s]/.test(u.href))
-        rules.push(["RULE-SET", u.href, to]);
-      else throw Error("format");
+      addRemote(sourceURL(x.content), to, x.kind);
     } else
       for (const [k, d] of clauses(x).filter(safeClause))
         rules.push([k, d, to]);
@@ -1263,13 +1319,17 @@ export function format(state, sub, fmt) {
   warnTLS(pairs.filter(({ n }) => flagged.has(n)).length);
   const exported = pairs.length,
     skipped = candidates.length - exported;
+  const summary = preview ? {
+    strategy: { preset: profile.preset, mode: profile.mode, final, routes: routeSummary },
+  } : {};
   if (xr)
     return {
       exported,
       skipped,
       warnings,
       ignored,
-      body: JSON.stringify(xConfig(pairs, groups, rules, test), null, 2),
+      ...summary,
+      body: JSON.stringify(xConfig(pairs, groups, rules, test, final), null, 2),
     };
   if (clash)
     return {
@@ -1277,6 +1337,7 @@ export function format(state, sub, fmt) {
       skipped,
       warnings,
       ignored,
+      ...summary,
       body:
         Object.entries({
           ...(fmt === "Mihomo / Clash"
@@ -1299,7 +1360,7 @@ export function format(state, sub, fmt) {
                 : {}),
           })),
           "rule-providers": remote,
-          rules: [...rules.map((r) => r.join(",")), "MATCH," + main],
+          rules: [...rules.map((r) => r.join(",")), "MATCH," + final],
         })
           .map(([key, value]) => key + ": " + JSON.stringify(value))
           .join("\n") + "\n",
@@ -1310,6 +1371,7 @@ export function format(state, sub, fmt) {
       skipped,
       warnings,
       ignored,
+      ...summary,
       body: JSON.stringify(
         {
           outbounds: [
@@ -1323,15 +1385,16 @@ export function format(state, sub, fmt) {
                     interval: "10m",
                     tolerance: g.failover ? 60000 : 80,
                   }
-                : {}),
+                : compact ? { default: g.members[0] } : {}),
             })),
             { type: "direct", tag: "direct" },
             ...pairs.map((x) => sing(x.p)),
           ],
           route: {
-            final: main,
+            // Reject is an action in sing-box rather than an outbound tag.
+            final: final === "DIRECT" ? "direct" : main,
             rule_set: singSets,
-            rules: rules.map(([k, d, to]) => ({
+            rules: [...rules.map(([k, d, to]) => ({
               [{ "IP-CIDR6": "ip_cidr" }[k] ||
               k.toLowerCase().replace("-", "_")]: [d],
               ...(to === "REJECT"
@@ -1340,7 +1403,7 @@ export function format(state, sub, fmt) {
                     action: "route",
                     outbound: to === "DIRECT" ? "direct" : to,
                   }),
-            })),
+            })), ...(final === "REJECT" ? [{ action: "reject" }] : [])],
           },
         },
         null,
@@ -1348,16 +1411,15 @@ export function format(state, sub, fmt) {
       ),
     };
   const lines = pairs.map((x) => ini(x.p, fmt)),
-    mapTarget = (x) =>
-      qx && ["REJECT", "DIRECT"].includes(x) ? x.toLowerCase() : x;
-  const filters = rules.map(([k, d, t]) =>
-    [qx ? k.replace("DOMAIN", "host").toLowerCase() : k, d, mapTarget(t)].join(
-      ",",
-    ),
+    mapTarget = (x) => qx ? mapQX(x) : x;
+  const ruleType = (k) => qx ? k === "IP-CIDR6" ? "ip6-cidr" : k.replace("DOMAIN", "host").toLowerCase() : k;
+  const filters = rules.map(([k, d, t, ...options]) =>
+    [ruleType(k), d, mapTarget(t), ...options].join(","),
   );
   const policies = groups.map((g) => {
     const list = g.members.join(", ");
-    if (qx)
+    if (qx) {
+      if (g.failover) return "available=" + g.name + ", " + list;
       return g.auto
         ? "url-latency-benchmark=" +
             g.name +
@@ -1365,6 +1427,9 @@ export function format(state, sub, fmt) {
             list +
             ", check-interval=600, tolerance=80"
         : "static=" + g.name + ", " + list;
+    }
+    if (g.failover)
+      return g.name + " = fallback, " + list + (fmt === "Loon" ? ", url=" + testURL : "") + ", interval=600";
     if (!g.auto) return g.name + " = select, " + list;
     return (
       g.name +
@@ -1380,6 +1445,7 @@ export function format(state, sub, fmt) {
     skipped,
     warnings,
     ignored,
+    ...summary,
     body: [
       qx ? "[server_local]" : "[Proxy]",
       ...lines,
@@ -1387,7 +1453,8 @@ export function format(state, sub, fmt) {
       ...policies,
       qx ? "[filter_local]" : "[Rule]",
       ...filters,
-      (qx ? "final," : "FINAL,") + main,
+      (qx ? "final," : "FINAL,") + mapTarget(final),
+      ...(iniSets.length ? [qx ? "[filter_remote]" : "[Remote Rule]", ...iniSets] : []),
     ].join("\n"),
   };
 }

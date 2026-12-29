@@ -1,0 +1,60 @@
+import { subscriptionTemplate } from "./presets.mjs";
+
+export const stablePolicy = "stable-v1";
+export const ruleAssetOrigin = "https://raw.githubusercontent.com/hotcompute/SubLite/policy-rules/v1/";
+
+export const policyModes = Object.freeze({
+  "Mihomo / Clash": ["manual", "latency", "priority"],
+  Stash: ["manual", "latency", "priority"],
+  "sing-box": ["manual", "latency"],
+  Surge: ["manual", "latency", "priority"],
+  Shadowrocket: ["manual", "latency"],
+  "Quantumult X": ["manual", "latency", "priority"],
+  Loon: ["manual", "latency", "priority"],
+  Xray: ["fixed", "latency"],
+});
+
+// The same IDs address published rule data and saved overrides.
+export const policyServices = [
+  { id: "ai", label: "人工智能", entries: ["openai", "anthropic", "perplexity"],
+    seed: ["openai.com", "chatgpt.com", "anthropic.com", "claude.ai", "perplexity.ai"], target: "代理" },
+  { id: "netflix", label: "Netflix", entries: ["netflix"],
+    seed: ["netflix.com", "nflxvideo.net", "nflximg.net"], target: "代理" },
+  { id: "media", label: "海外媒体", entries: ["youtube", "disney", "spotify"],
+    seed: ["youtube.com", "googlevideo.com", "disneyplus.com", "spotify.com"], target: "代理" },
+  { id: "social", label: "海外通讯", entries: ["telegram", "discord"],
+    seed: ["telegram.org", "t.me", "discord.com"], target: "代理" },
+  { id: "developer", label: "开发与谷歌服务", entries: ["github", "google"],
+    seed: ["github.com", "githubusercontent.com", "google.com", "gstatic.com"], target: "代理" },
+  { id: "china", label: "国内服务", entries: ["cn"],
+    seed: ["cn", "baidu.com", "qq.com", "taobao.com", "bilibili.com", "jd.com"], target: "直连" },
+];
+
+export function clientPolicy(sub, fmt) {
+  const configured = sub.policyByFormat?.[fmt];
+  return {
+    preset: configured?.preset ?? (sub.policyPlugin === stablePolicy &&
+      subscriptionTemplate(sub, fmt) === "智能分流" ? stablePolicy : "legacy"),
+    mode: configured?.mode ?? (sub.autoTest === false ? fmt === "Xray" ? "fixed" : "manual" : "latency"),
+    final: configured?.final ?? "代理",
+    targets: configured?.targets ?? {},
+  };
+}
+
+export function validPolicyOverrides(overrides) {
+  if (!overrides || typeof overrides !== "object" || Array.isArray(overrides)) return false;
+  return Object.entries(overrides).every(([fmt, policy]) =>
+    Object.hasOwn(policyModes, fmt) && policy && typeof policy === "object" &&
+    !Array.isArray(policy) &&
+    Object.keys(policy).every(key => ["preset", "mode", "final", "targets"].includes(key)) &&
+    ["legacy", stablePolicy, "custom", "empty"].includes(policy.preset) &&
+    policyModes[fmt].includes(policy.mode) &&
+    ["代理", "直连", "拒绝"].includes(policy.final) &&
+    policy.targets && typeof policy.targets === "object" && !Array.isArray(policy.targets) &&
+    Object.entries(policy.targets).every(([key, target]) =>
+      policyServices.some(service => service.id === key) &&
+      typeof target === "string" &&
+      /^(?:代理|直连|拒绝|n:[^\x00-\x1f\x7f]{1,80}|region:(?:香港|日本|新加坡|台湾|美国|韩国|英国|德国|加拿大|澳大利亚))$/.test(target),
+    ),
+  );
+}

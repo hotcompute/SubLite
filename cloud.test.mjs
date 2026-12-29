@@ -292,6 +292,97 @@ test("each configuration uses its own template when exported for a different cli
   assert.equal(Buffer.from(format(state, sub, "Base64").body, "base64").toString(), raw);
 });
 
+test("client policy overlays keep existing device links and rules independent without upstream fetches", async (t) => {
+  const { env, db, state, sub } = setup();
+  state.nodes = parseFeed(
+    "trojan://fixture@hk.example.org:443#HK01\ntrojan://fixture@jp.example.org:443#JP01", "fixture",
+  ).nodes;
+  const device = crypto.randomUUID();
+  sub.fmt = "Mihomo / Clash";
+  sub.devices = [{ id: device, name: "测试设备" }];
+  sub.external = [{ id: "keep-custom", target: "直连", policy: "直连" }];
+  state.custom.push({
+    id: "keep-custom", fmt: "Mihomo / Clash", name: "已有规则",
+    kind: "domain", content: "DOMAIN,custom.example",
+  });
+  const post = (path, body) => api(new Request("https://panel.example.com/api/" + path, {
+    method: "POST", headers: {
+      "content-type": "application/json", origin: "https://panel.example.com",
+      "x-sublite-ui": "1", "sec-fetch-site": "same-origin",
+    }, body: JSON.stringify(body),
+  }), env);
+  await save(env, state, 0, "save");
+  const oldLink = (await (await post("link", { id: sub.id, device })).json()).link;
+  sub.policyByFormat = {
+    "Mihomo / Clash": { preset: "stable-v1", mode: "manual", final: "代理", targets: { netflix: "region:香港" } },
+    Surge: { preset: "stable-v1", mode: "priority", final: "直连", targets: { netflix: "region:日本" } },
+  };
+  await save(env, state, 1, "save");
+  t.mock.method(globalThis, "fetch", () => { throw new Error("Unexpected upstream HTTP request"); });
+  const auto = new URL(oldLink);
+  auto.searchParams.set("fmt", "auto");
+  const pull = (ua) => app.fetch(new Request(auto, { headers: { "user-agent": ua } }), env);
+  const clash = await pull("Mihomo/1.19 Android");
+  assert.equal(clash.status, 200);
+  const yaml = parse(await clash.text());
+  assert.equal(yaml["proxy-groups"][0].type, "select");
+  assert.ok(yaml.rules.includes("DOMAIN-SUFFIX,netflix.com,HK01"));
+  assert.ok(yaml.rules.includes("DOMAIN,custom.example,DIRECT"));
+  assert.ok(yaml.rules.includes("IP-CIDR,192.168.0.0/16,DIRECT,no-resolve"));
+  assert.equal(yaml.rules.at(-1), "MATCH,节点选择");
+  assert.ok(Object.values(yaml["rule-providers"]).some(row => row.url.endsWith("/netflix.yaml")));
+  const surge = await pull("Surge/6.0 Mac");
+  assert.equal(surge.status, 200);
+  const ini = await surge.text();
+  assert.match(ini, /^故障转移 = fallback, HK01, JP01, interval=600$/m);
+  assert.match(ini, /^DOMAIN-SUFFIX,netflix\.com,JP01$/m);
+  assert.match(ini, /^FINAL,DIRECT$/m);
+  assert.doesNotMatch(ini, /custom\.example/);
+  const fallback = await pull("Mozilla/5.0 (Macintosh) Chrome/130");
+  assert.equal(fallback.status, 200);
+  assert.equal(Buffer.from(await fallback.text(), "base64").toString(), state.nodes.map(n => n.url).join("\n"));
+  const current = await load(env);
+  assert.equal(current.revision, 2);
+  assert.deepEqual(current.state.subs[0], sub);
+  assert.deepEqual(db.prepare("SELECT device, fmt, pulls FROM download_activity ORDER BY rowid").all()
+    .map(row => Object.values(row)), [[device, "Mihomo / Clash", 1], [device, "Surge", 1], [device, "Base64", 1]]);
+});
+
+test("stable rules emit native policy groups and custom-only can explicitly clear defaults", () => {
+  const { state, sub } = setup();
+  sub.fmt = "Mihomo / Clash";
+  sub.policyPlugin = "stable-v1";
+  const make = (fmt, mode, preset = "stable-v1") => format(state, {
+    ...sub, policyByFormat: { [fmt]: { preset, mode, final: "代理", targets: {} } },
+  }, fmt).body;
+  const stash = parse(make("Stash", "priority"));
+  assert.ok(stash["proxy-groups"].some(group => group.type === "fallback"));
+  assert.match(make("Loon", "priority"), /^故障转移 = fallback, .+, url=https:\/\/[^,]+, interval=600$/m);
+  assert.match(make("Loon", "priority"), /\[Remote Rule]\nhttps:\/\/.+\.list, policy=节点选择/);
+  assert.match(make("Shadowrocket", "latency"), /^自动选择 = url-test,/m);
+  assert.match(make("Shadowrocket", "latency"), /^RULE-SET,https:\/\/.+\.list,节点选择$/m);
+  const qx = make("Quantumult X", "priority");
+  assert.match(qx, /^available=节点选择,/m);
+  assert.match(qx, /\[filter_remote]\nhttps:\/\/.+\.qx\.list, tag=set0, force-policy=节点选择/);
+  assert.match(qx, /^final,节点选择$/m);
+  const sing = JSON.parse(make("sing-box", "latency"));
+  assert.equal(sing.outbounds[0].default, "自动选择");
+  assert.equal(sing.outbounds.find(out => out.tag === "自动选择").type, "urltest");
+  assert.ok(sing.route.rule_set.every(set => set.type === "remote" && set.format === "source"));
+  assert.ok(sing.route.rules.some(rule => rule.rule_set?.includes("set0")));
+  const xray = JSON.parse(make("Xray", "fixed"));
+  assert.deepEqual(xray.routing.balancers, []);
+  assert.ok(xray.routing.rules.at(-1).outboundTag.startsWith("线路0"));
+  assert.deepEqual(parse(make("Mihomo / Clash", "manual", "custom")).rules, ["MATCH,节点选择"]);
+  sub.external = smartBindings(sub.fmt);
+  assert.deepEqual(parse(make("Mihomo / Clash", "manual", "empty")).rules, ["MATCH,节点选择"]);
+  const unavailable = { preset: "stable-v1", mode: "manual", final: "代理", targets: { netflix: "region:香港" } };
+  const fallback = format(state, { ...sub, policyByFormat: { [sub.fmt]: unavailable } }, sub.fmt, { preview: true });
+  assert.equal(fallback.strategy.routes.find(row => row.name === "Netflix").target, "节点选择");
+  assert.match(fallback.warnings.join(" "), /Netflix 的自定义出口暂不可用/);
+  assert.equal(unavailable.targets.netflix, "region:香港");
+});
+
 test("feed parsing and clients", () => {
   const { sub, state } = setup();
   assert.equal(parseFeed(b64(bytes(raw)), "x").nodes.length, 1);

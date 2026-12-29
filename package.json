@@ -7,7 +7,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "test": "node build.mjs && node --test server.test.mjs cloud.test.mjs",
+    "test": "node build.mjs && node --test server.test.mjs cloud.test.mjs scripts/policy-assets.test.mjs",
     "cf": "node setup.mjs",
     "quota": "node quota.mjs"
   },
