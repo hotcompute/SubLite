@@ -1,0 +1,52 @@
+name: Update public rule assets
+
+on:
+  schedule:
+    - cron: '37 21 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: policy-rules
+  cancel-in-progress: false
+
+jobs:
+  public-rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build and verify rule assets
+        run: |
+          git clone --quiet --depth=1 https://github.com/v2fly/domain-list-community.git "$RUNNER_TEMP/domain-lists"
+          git clone --quiet --depth=1 --branch release https://github.com/Loyalsoldier/clash-rules.git "$RUNNER_TEMP/china-cidr"
+          curl --fail --silent --show-error --location --max-time 30 \
+            https://raw.githubusercontent.com/Loyalsoldier/clash-rules/master/LICENSE \
+            --output "$RUNNER_TEMP/china-cidr.LICENSE"
+          node scripts/build-policy-rules.mjs "$RUNNER_TEMP/domain-lists" "$RUNNER_TEMP/policy-output" \
+            "$RUNNER_TEMP/china-cidr" "$RUNNER_TEMP/china-cidr.LICENSE"
+          SUBLITE_POLICY_ASSETS="$RUNNER_TEMP/policy-output/v1" node --test scripts/policy-assets.test.mjs
+      - name: Update the public rules branch
+        run: |
+          branch=policy-rules
+          release_dir="$RUNNER_TEMP/policy-release"
+          ref="$(git ls-remote origin "refs/heads/$branch")"
+          if [ -n "$ref" ]; then
+            git fetch origin "refs/heads/$branch"
+            git worktree add --detach "$release_dir" FETCH_HEAD
+          else
+            git worktree add --detach "$release_dir" HEAD
+            git -C "$release_dir" switch --orphan publish-policy-rules
+          fi
+          cp -R "$RUNNER_TEMP/policy-output/v1" "$release_dir/"
+          git -C "$release_dir" add -- v1
+          git -C "$release_dir" diff --cached --quiet && exit 0
+          git -C "$release_dir" -c user.name=github-actions[bot] \
+            -c user.email=41898282+github-actions[bot]@users.noreply.github.com \
+            commit -m "Update validated public rule assets"
+          git -C "$release_dir" push origin "HEAD:refs/heads/$branch"
+        shell: bash
