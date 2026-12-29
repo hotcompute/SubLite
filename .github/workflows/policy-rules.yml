@@ -30,6 +30,16 @@ jobs:
           node scripts/build-policy-rules.mjs "$RUNNER_TEMP/domain-lists" "$RUNNER_TEMP/policy-output" \
             "$RUNNER_TEMP/china-cidr" "$RUNNER_TEMP/china-cidr.LICENSE"
           SUBLITE_POLICY_ASSETS="$RUNNER_TEMP/policy-output/v1" node --test scripts/policy-assets.test.mjs
+      - name: Sync verified rule assets to R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.SUBLITE_RULES_R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.SUBLITE_RULES_R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_EC2_METADATA_DISABLED: 'true'
+          R2_ENDPOINT: ${{ vars.SUBLITE_RULES_R2_ENDPOINT }}
+          R2_BUCKET: ${{ vars.SUBLITE_RULES_R2_BUCKET }}
+          PUBLIC_URL: ${{ vars.SUBLITE_RULES_R2_PUBLIC_URL }}
+        run: scripts/publish-policy-r2.sh "$RUNNER_TEMP/policy-output/v1"
       - name: Update the public rules branch
         run: |
           branch=policy-rules
