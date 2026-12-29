@@ -1,4 +1,5 @@
 import { load, sourceURL } from "./state.mjs";
+import { isSubscriptionHost } from "./distribution.mjs";
 
 // Runs in a dedicated same-origin worker. Keep the panel's connect-src narrow.
 async function readFeed(event) {
@@ -37,7 +38,7 @@ export async function browserReader(env, url, request) {
   if (!a?.enabled || a.mode !== "browser" ||
       String(revision) !== url.searchParams.get("rev")) return deny();
   const target = sourceURL(a.url, true);
-  if ([env.PANEL_HOST, env.SUB_HOST].includes(target.hostname)) return deny();
+  if (target.hostname === env.PANEL_HOST || isSubscriptionHost(target.hostname, env)) return deny();
   return new Response("self.onmessage = " + readFeed.toString(), {
     headers: {
       "Content-Type": "text/javascript; charset=utf-8",

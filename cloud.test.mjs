@@ -15,6 +15,7 @@ import {
 import { format, supported } from "./formats.mjs";
 import { smartBindings, smartCatalog } from "./presets.mjs";
 import { api, readSubscription } from "./api.mjs";
+import { identifyClient } from "./downloads.mjs";
 import app from "./public/bundle.mjs";
 import { parse } from "yaml";
 const raw = "trojan://pwd@example.org:443?sni=example.org#Test";
@@ -331,7 +332,7 @@ test("client policy overlays keep existing device links and rules independent wi
   assert.ok(yaml.rules.includes("DOMAIN,custom.example,DIRECT"));
   assert.ok(yaml.rules.includes("IP-CIDR,192.168.0.0/16,DIRECT,no-resolve"));
   assert.equal(yaml.rules.at(-1), "MATCH,节点选择");
-  assert.ok(Object.values(yaml["rule-providers"]).some(row => row.url.endsWith("/netflix.yaml")));
+  assert.deepEqual(yaml["rule-providers"], {});
   const surge = await pull("Surge/6.0 Mac");
   assert.equal(surge.status, 200);
   const ini = await surge.text();
@@ -359,18 +360,22 @@ test("stable rules emit native policy groups and custom-only can explicitly clea
   const { state, sub } = setup();
   sub.fmt = "Mihomo / Clash";
   sub.policyPlugin = "stable-v1";
-  const make = (fmt, mode, preset = "stable-v1") => format(state, {
+  const make = (fmt, mode, preset = "stable-v1", options) => format(state, {
     ...sub, policyByFormat: { [fmt]: { preset, mode, final: "代理", targets: {} } },
-  }, fmt).body;
+  }, fmt, options).body;
   const stash = parse(make("Stash", "priority"));
   assert.ok(stash["proxy-groups"].some(group => group.type === "fallback"));
   assert.match(make("Loon", "priority"), /^故障转移 = fallback, .+, url=https:\/\/[^,]+, interval=600$/m);
-  assert.match(make("Loon", "priority"), /\[Remote Rule]\nhttps:\/\/.+\.list, policy=节点选择/);
+  assert.doesNotMatch(make("Loon", "priority"), /\[Remote Rule]/);
+  assert.match(make("Loon", "priority", "stable-v1", { mirror: "public" }), /\[Remote Rule]\nhttps:\/\/.+\.list, policy=节点选择/);
   assert.match(make("Shadowrocket", "latency"), /^自动选择 = url-test,/m);
-  assert.match(make("Shadowrocket", "latency"), /^RULE-SET,https:\/\/.+\.list,节点选择$/m);
+  assert.doesNotMatch(make("Shadowrocket", "latency"), /^RULE-SET,/m);
+  assert.match(make("Shadowrocket", "latency", "stable-v1", { mirror: "public" }), /^RULE-SET,https:\/\/.+\.list,节点选择$/m);
   const qx = make("Quantumult X", "priority");
   assert.match(qx, /^available=节点选择,/m);
-  assert.match(qx, /\[filter_remote]\nhttps:\/\/.+\.qx\.list, tag=set0, force-policy=节点选择/);
+  assert.doesNotMatch(qx, /\[filter_remote]/);
+  assert.match(make("Quantumult X", "priority", "stable-v1", { mirror: "public" }),
+    /\[filter_remote]\nhttps:\/\/.+\.qx\.list, tag=set0, force-policy=节点选择/);
   assert.match(qx, /^final,节点选择$/m);
   const sing = JSON.parse(make("sing-box", "latency"));
   assert.equal(sing.outbounds[0].default, "自动选择");
@@ -407,6 +412,125 @@ test("sing-box keeps explicitly bound remote rules alongside offline defaults", 
   ]);
   assert.deepEqual(route.rules.find(rule => rule.rule_set), { rule_set: [route.rule_set[0].tag], action: "reject" });
   assert.ok(route.rules.some(rule => rule.domain_suffix?.includes("youtube.com")));
+});
+
+test("default client profiles and counters survive loss of GitHub, the primary host, or a rule mirror", async (t) => {
+  const { env, db, state, sub } = setup();
+  env.SUB_BACKUP_HOST = "backup.example.com";
+  state.distribution = { custom: "https://mirror.example.org/v1/", "resource_parser_url": "https://parse.example.org/qx.js" };
+  const device = crypto.randomUUID();
+  Object.assign(sub, { policyPlugin: "stable-v1", fmt: "Mihomo / Clash", devices: [{ id: device, name: "测试设备" }] });
+  await save(env, state, 0, "save");
+  const post = (path, input) => api(new Request(`https://${env.PANEL_HOST}/api/${path}`, {
+    method: "POST", headers: { "content-type": "application/json", origin: `https://${env.PANEL_HOST}`,
+      "x-sublite-ui": "1", "sec-fetch-site": "same-origin" }, body: JSON.stringify(input),
+  }), env);
+  const info = await api(new Request(`https://${env.PANEL_HOST}/api/state`, {
+    headers: { "x-sublite-ui": "1", "sec-fetch-site": "same-origin" },
+  }), env);
+  assert.equal((await info.json()).backupHost, env.SUB_BACKUP_HOST);
+  const primary = new URL((await (await post("link", { id: sub.id, device })).json()).link);
+  const backup = new URL((await (await post("link", { id: sub.id, device, entry: "backup" })).json()).link);
+  assert.equal(primary.pathname, backup.pathname);
+  assert.equal(backup.hostname, env.SUB_BACKUP_HOST);
+  assert.equal(backup.search, primary.search);
+  assert.equal((await post("link", { id: sub.id, entry: "other.example.org" })).status, 422);
+  const badHost = new URL(backup);
+  badHost.hostname = "other.example.org";
+  assert.equal((await app.fetch(new Request(badHost), env)).status, 403);
+  assert.equal((await app.fetch(new Request(`https://${env.SUB_BACKUP_HOST}/api/state`), env)).status, 404);
+  // Block client transport independently of the Worker. Any Worker fetch is also a regression.
+  const workerFetch = t.mock.method(globalThis, "fetch", () => { throw Error("Unexpected worker fetch"); });
+  let unavailable;
+  const get = (url, ua) => {
+    if (url.hostname === unavailable) return Promise.reject(Error("Host unavailable"));
+    return app.fetch(new Request(url, { headers: { "User-Agent": ua } }), env);
+  };
+  const clients = [
+    ["Mihomo / Clash", "Mihomo/1.19 macOS"], ["Stash", "Stash/3.6 iOS"], ["sing-box", "sing-box/1.12 Android"],
+    ["Surge", "Surge/6.0 macOS"], ["Shadowrocket", "Shadowrocket/2.2 iOS", true],
+    ["Base64", "Shadowrocket/2.2 iOS"], ["Quantumult X", "Quantumult%20X/1.9 iOS"],
+    ["Loon", "Loon/3.3 iOS"], ["Xray", "Xray/26.12 Linux", true], ["URI", "curl/8.0 Linux", true],
+    ["Base64", "Unknown/1.0"],
+  ];
+  const pulls = db.prepare("SELECT coalesce(sum(pulls), 0) AS count FROM download_activity WHERE device=? AND fmt=? AND client=?");
+  for (unavailable of ["raw.githubusercontent.com", env.SUB_HOST, "mirror.example.org"]) {
+    for (const [fmt, ua, fixed] of clients) {
+      const { label } = identifyClient(ua);
+      const initial = pulls.get(device, fmt, label).count;
+      const link = new URL(primary);
+      link.searchParams.set("fmt", fixed ? fmt : "auto");
+      if (unavailable === env.SUB_HOST) {
+        await assert.rejects(get(link, ua), /Host unavailable/);
+        assert.equal(pulls.get(device, fmt, label).count, initial);
+        link.hostname = backup.hostname;
+      }
+      const response = await get(link, ua);
+      assert.equal(response.status, 200, `${fmt} with ${unavailable} unavailable`);
+      assert.equal(response.headers.get("cache-control"), "private, no-store");
+      const body = await response.text();
+      assert.equal(body, format(state, sub, fmt).body);
+      assert.doesNotMatch(body, /raw\.githubusercontent\.com|mirror\.example\.org|parse\.example\.org/);
+      if (fmt === "Base64") assert.equal(Buffer.from(body, "base64").toString(), raw);
+      else if (fmt === "URI") assert.equal(body, raw);
+      else if (["Surge", "Shadowrocket", "Quantumult X", "Loon"].includes(fmt)) {
+        const qx = fmt === "Quantumult X";
+        assert.match(body, qx ? /^\[server_local]\ntrojan=/ : /^\[Proxy]\nTest = trojan,/i);
+        assert.match(body, qx ? /^\[policy]\nurl-latency-benchmark=节点选择,/m : /^\[Proxy Group]\n节点选择 = select,/m);
+        assert.match(body, qx ? /^host-suffix,chatgpt\.com,节点选择$/m : /^DOMAIN-SUFFIX,chatgpt\.com,节点选择$/m);
+        assert.match(body, qx ? /^final,节点选择$/m : /^FINAL,节点选择$/m);
+      } else {
+        assert.ok(parseFeed(body, "roundtrip").nodes.length > 0, `${fmt} imports a node`);
+        assert.match(body, /chatgpt\.com/);
+      }
+      assert.equal(pulls.get(device, fmt, label).count, initial + 1);
+    }
+  }
+  const optedIn = new URL(backup);
+  optedIn.searchParams.set("fmt", "auto");
+  optedIn.searchParams.set("mirror", "custom");
+  optedIn.searchParams.set("parser", "1");
+  const selected = await get(optedIn, "Quantumult%20X/1.9 iOS");
+  assert.equal(selected.status, 200);
+  const withMirror = await selected.text();
+  assert.match(withMirror, /https:\/\/mirror\.example\.org\/v1\/ai\.qx\.list/);
+  assert.match(withMirror, /resource_parser_url = https:\/\/parse\.example\.org\/qx\.js/);
+  assert.equal(workerFetch.mock.callCount(), 0);
+  assert.deepEqual(await load(env), { revision: 1, state });
+  sub.devices = [];
+  await save(env, state, 1, "save");
+  assert.equal((await get(backup, "Mihomo/1.19 macOS")).status, 404);
+});
+
+test("mirror and resource parser are independent opt-ins with format-specific URLs", () => {
+  const { state, sub } = setup();
+  sub.policyPlugin = "stable-v1";
+  state.distribution = {
+    domestic: "https://domestic.example.org/rules/v1", international: "https://abroad.example.org/v1/",
+    custom: "https://custom.example.org/rules/", "resource_parser_url": "https://custom.example.org/qx.js",
+    "resource-parser": "https://custom.example.org/loon.js",
+  };
+  const render = (fmt, options) => format(state, sub, fmt, options).body;
+  const yaml = parse(render("Mihomo / Clash", { mirror: "domestic" }));
+  assert.ok(Object.values(yaml["rule-providers"]).every(rule => rule.url.startsWith("https://domestic.example.org/rules/v1/")));
+  assert.equal(Object.keys(yaml["rule-providers"]).length, 6);
+  assert.match(render("Surge", { mirror: "international" }), /^RULE-SET,https:\/\/abroad\.example\.org\/v1\/ai\.list,/m);
+  assert.match(render("Loon", { mirror: "custom", useParser: true }), /^resource-parser = https:\/\/custom\.example\.org\/loon\.js$/m);
+  assert.match(render("Quantumult X", { mirror: "custom", useParser: true }), /^resource_parser_url = https:\/\/custom\.example\.org\/qx\.js$/m);
+  assert.match(render("Quantumult X", { mirror: "custom" }), /\/ai\.qx\.list/);
+  assert.match(render("sing-box", { mirror: "custom" }), /\/ai\.json/);
+  assert.equal(render("Xray", { mirror: "custom", useParser: true }), render("Xray"));
+  assert.equal(render("Stash", { mirror: "https://unapproved.example.org/" }), render("Stash"));
+  const customRule = "https://rules.example.org/personal.list";
+  state.custom = ["Quantumult X", "Loon"].map(fmt => ({ id: "personal", fmt, content: customRule, kind: "rule-set" }));
+  sub.external = [{ id: "personal", target: "拒绝" }];
+  const qx = render("Quantumult X", { mirror: "custom", useParser: true });
+  assert.match(qx, /personal\.list, tag=set0, force-policy=reject, opt-parser=true, enabled=true/);
+  assert.match(qx, /ai\.qx\.list, tag=set1, force-policy=节点选择, enabled=true/);
+  assert.doesNotMatch(qx, /host-suffix,github\.io,/);
+  assert.match(render("Loon"), /\[Remote Rule]\nhttps:\/\/rules\.example\.org\/personal\.list, policy=REJECT/);
+  delete state.distribution.custom;
+  assert.equal(render("sing-box", { mirror: "custom" }), render("sing-box"));
 });
 
 test("feed parsing and clients", () => {

@@ -1,7 +1,6 @@
 import { smartServiceDomains, subscriptionTemplate } from "./presets.mjs";
 
 export const stablePolicy = "stable-v1";
-export const ruleAssetOrigin = "https://raw.githubusercontent.com/hotcompute/SubLite/policy-rules/v1/";
 
 export const policyModes = Object.freeze({
   "Mihomo / Clash": ["manual", "latency", "priority"],
@@ -30,9 +29,8 @@ export const policyServices = [
     seed: ["cn", "baidu.com", "qq.com", "taobao.com", "bilibili.com", "jd.com"], target: "直连" },
 ];
 
-// sing-box initializes remote rule sets before the tunnel is ready. Reuse the
-// local catalog so the default profile can start with a fresh, empty cache.
-const singBoxGroups = {
+// Reuse the local catalog so a fresh profile can start with an empty cache.
+const offlineGroups = {
   ai: ["ChatGPT", "Claude", "Gemini", "Copilot", "AI"],
   netflix: ["Netflix"],
   media: ["YouTube", "Disney", "Spotify", "PrimeVideo", "Max", "TikTok", "Twitch"],
@@ -40,8 +38,8 @@ const singBoxGroups = {
   developer: ["Developer", "Google"],
   china: ["China", "ChinaMedia"],
 };
-export const singBoxDefaultDomains = new Map(policyServices.map(({ id, seed }) => [id, [
-  ...new Set([...seed, ...singBoxGroups[id].flatMap(group => smartServiceDomains.get(group))]),
+export const defaultPolicyDomains = new Map(policyServices.map(({ id, seed }) => [id, [
+  ...new Set([...seed, ...offlineGroups[id].flatMap(group => smartServiceDomains.get(group))]),
 ]]));
 
 export function clientPolicy(sub, fmt) {

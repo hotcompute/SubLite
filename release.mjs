@@ -1,6 +1,7 @@
 import {readFileSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import {randomBytes} from 'node:crypto'
+import {backupSubscriptionHost} from './distribution.mjs'
 
 export function authorize(){
  const wrangler=(args,stdio='pipe')=>execFileSync(process.execPath,['node_modules/wrangler/bin/wrangler.js',...args],{encoding:'utf8',stdio,env:{...process.env,WRANGLER_HIDE_BANNER:'true',WRANGLER_SEND_METRICS:'false'}})
@@ -20,13 +21,22 @@ export function client(token){
  return result.result
  }
 }
-export function config({account,zone,host,sub,team,aud,email,id}){
- return {account_id:account,name:'sublite-panel',main:'public/bundle.mjs',compatibility_date:'2026-01-01',workers_dev:false,preview_urls:false,observability:{enabled:false},routes:[host,sub].map(pattern=>({pattern,custom_domain:true,zone_name:zone})),vars:{PANEL_HOST:host,SUB_HOST:sub,ACCESS_TEAM:team,ACCESS_AUD:aud,ADMIN_EMAIL:email},d1_databases:[{binding:'DB',database_name:'sublite-audit',database_id:id}],triggers:{crons:['0 * * * *']},ratelimits:[{name:'SUB_LIMIT',namespace_id:'71284',simple:{limit:60,period:60}}]}
+export function config({account,zone,host,sub,backup,team,aud,email,id}){
+ const vars={PANEL_HOST:host,SUB_HOST:sub,ACCESS_TEAM:team,ACCESS_AUD:aud,ADMIN_EMAIL:email}
+ if(backup){
+  vars.SUB_BACKUP_HOST=backup
+  if(!backupSubscriptionHost(vars))throw Error('备用订阅域名无效')
+ }
+ const routes=[host,sub,...(backup?.endsWith('.'+zone)?[backup]:[])].map(pattern=>({pattern,custom_domain:true,zone_name:zone}))
+ return {account_id:account,name:'sublite-panel',main:'public/bundle.mjs',compatibility_date:'2026-01-01',workers_dev:false,preview_urls:false,observability:{enabled:false},routes,vars,d1_databases:[{binding:'DB',database_name:'sublite-audit',database_id:id}],triggers:{crons:['0 * * * *']},ratelimits:[{name:'SUB_LIMIT',namespace_id:'71284',simple:{limit:60,period:60}}]}
 }
 export async function publish(cf,cfg,zoneID,existing){
  const account='/accounts/'+cfg.account_id,base=account+'/workers',script=base+'/scripts/'+cfg.name
  const id=cfg.d1_databases[0].database_id
  const domainList=await cf(base+'/domains')
+ const backup=cfg.vars.SUB_BACKUP_HOST
+ if(backup&&!cfg.routes.some(r=>r.pattern===backup)&&!domainList.some(d=>d.hostname===backup&&d.service===cfg.name))
+  throw Error('请先在 Cloudflare 手动绑定备用订阅域名')
  for(const {pattern} of cfg.routes){
  if(domainList.some(d=>d.hostname===pattern&&d.service!==cfg.name))throw Error('域名已绑定其他 Worker：'+pattern)
  }

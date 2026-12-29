@@ -2,6 +2,7 @@ import { parseNode, nodeKey } from "./links.mjs";
 import { parse as yaml } from "yaml";
 import { supported } from "./presets.mjs";
 import { stablePolicy, validPolicyOverrides } from "./policy.mjs";
+import { isSubscriptionHost, normalizeDistribution } from "./distribution.mjs";
 const enc = new TextEncoder(),
   dec = new TextDecoder("utf-8", { fatal: true });
 export const bytes = (s) => enc.encode(s);
@@ -76,6 +77,7 @@ export async function load(env) {
     : { revision: 0, state: null };
 }
 export function validate(s) {
+  normalizeDistribution(s.distribution);
   const text = (x, max = 512) =>
     typeof x === "string" && x.length <= max && !/[\x00-\x1f\x7f]/.test(x);
   const uuid = (x) => typeof x === "string" && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(x);
@@ -816,7 +818,7 @@ export function importMessage(e) {
 }
 export async function pull(state, a, env, fetcher = fetch) {
   const url = sourceURL(a.url, true);
-  check(![env.PANEL_HOST, env.SUB_HOST].includes(url.hostname));
+  check(url.hostname !== env.PANEL_HOST && !isSubscriptionHost(url.hostname, env));
   const reader = feedReader(a.name),
     seen = new Set([url.href]),
     signal = AbortSignal.timeout(15000);

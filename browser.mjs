@@ -10,3 +10,4 @@ export {
 export { format, autoRegion, selectNodes, resolveRules } from "./formats.mjs";
 export { autoSubscriptionFormat, smartCatalog, smartBindings, subscriptionTemplate } from "./presets.mjs";
 export { clientPolicy, policyModes, policyServices, stablePolicy, validPolicyOverrides } from "./policy.mjs";
+export { mirrorChoices, normalizeDistribution, parserFields, resourceParser, ruleMirror, supportsRuleMirror } from "./distribution.mjs";

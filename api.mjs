@@ -14,6 +14,7 @@ import {
 import { format, supported } from "./formats.mjs";
 import { autoSubscriptionFormat } from "./presets.mjs";
 import { identifyClient, listDownloads, recordDownload } from "./downloads.mjs";
+import { backupSubscriptionHost, isSubscriptionHost } from "./distribution.mjs";
 export const common = {
   "Cache-Control": "private, no-store",
   "X-Content-Type-Options": "nosniff",
@@ -43,7 +44,10 @@ async function subscriptionLink(env, state, target) {
   const device = target?.device ?? "";
   check(sub && (device === "" || (deviceId.test(device) && sub.devices?.some((d) => d.id === device))), "format");
   if (!env.SUB_HOST) return null;
-  const link = new URL("https://" + env.SUB_HOST + "/s/" + sub.id + "." + await signature(env, sub.id, device));
+  const entry = target?.entry ?? "primary";
+  check(entry === "primary" || (entry === "backup" && backupSubscriptionHost(env)), "format");
+  const host = entry === "backup" ? backupSubscriptionHost(env) : env.SUB_HOST;
+  const link = new URL("https://" + host + "/s/" + sub.id + "." + await signature(env, sub.id, device));
   if (device) link.searchParams.set("device", device);
   return link.href;
 }
@@ -57,7 +61,7 @@ export async function readSubscription(req, env, ctx) {
       !m ||
       !env.DATA_KEY ||
       u.protocol !== "https:" ||
-      u.hostname !== env.SUB_HOST
+      !isSubscriptionHost(u.hostname, env)
     )
       return fail(404);
     if (
@@ -84,7 +88,10 @@ export async function readSubscription(req, env, ctx) {
     if (!sub || (device && !sub.devices?.some((d) => d.id === device))) return fail(404);
     const client = identifyClient(req.headers.get("user-agent"));
     const fmt = auto ? client.format : requested || sub.fmt;
-    const { body, skipped } = format(state, sub, fmt);
+    const { body, skipped } = format(state, sub, fmt, {
+      mirror: u.searchParams.get("mirror"),
+      useParser: u.searchParams.get("parser") === "1",
+    });
     const recorded = recordDownload(env.DB, sub, device, fmt, client.label)
       .catch(() => console.warn("SubLite download activity write failed"));
     if (ctx) ctx.waitUntil(recorded);
@@ -110,7 +117,7 @@ export async function api(req, env) {
     return fail(403);
   try {
     if (req.method === "GET" && u.pathname === "/api/state")
-      return reply(await load(env));
+      return reply({ ...await load(env), backupHost: backupSubscriptionHost(env) });
     if (
       req.method !== "POST" ||
       req.headers.get("origin") !== u.origin ||

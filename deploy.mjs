@@ -21,11 +21,12 @@ try{
  const base='/accounts/'+account
  const existing=(await cf(base+'/workers/scripts')).find(s=>s.id==='sublite-panel')
  let vars=saved?.vars,id=saved?.d1_databases?.[0]?.database_id
- if(existing&&!saved){
+ if(existing){
  const bindings=(await cf(base+'/workers/scripts/sublite-panel/settings')).bindings
  if(!bindings.some(x=>x.name==='DATA_KEY')||!bindings.some(x=>x.name==='SUB_HOST'))throw Error('已存在同名 Worker，停止覆盖。')
- vars=Object.fromEntries(bindings.filter(x=>x.type==='plain_text').map(x=>[x.name,x.text]))
- id=bindings.find(x=>x.name==='DB')?.id
+ const remote=Object.fromEntries(bindings.filter(x=>x.type==='plain_text').map(x=>[x.name,x.text]))
+ vars=saved?{...vars,SUB_BACKUP_HOST:remote.SUB_BACKUP_HOST}:remote
+ if(!saved)id=bindings.find(x=>x.name==='DB')?.id
  }
  if(!existing&&saved)throw Error('找不到原 Worker，无法安全重建原密钥。请先检查账号。')
  const domainPattern=/^(?:[a-z0-9-]+\.)+[a-z]{2,63}$/
@@ -46,7 +47,7 @@ try{
  if(existing&&(!db||db.uuid!==id))throw Error('原数据库与绑定不匹配')
  if(!existing&&db)throw Error('同名数据库已存在，拒绝覆盖。')
  if(!db)id=(await cf(base+'/d1/database','POST',{name:'sublite-audit'})).uuid
- const cfg=config({account,zone,host,sub,team,aud,email,id})
+ const cfg=config({account,zone,host,sub,backup:vars?.SUB_BACKUP_HOST,team,aud,email,id})
  await publish(cf,cfg,z.id,!!existing)
  writeFileSync('wrangler.json',JSON.stringify(cfg,null,2),{mode:0o600})
 }finally{prompt.close()}

@@ -91,6 +91,33 @@ async function runModalPanelTest(body){
  return runInNewContext(script+'\n;'+body,env)
 }
 
+test('distribution settings validate URLs, persist independently, and roll back on save failure',()=>runModalPanelTest(`
+(async()=>{
+ cloud=true
+ backupHost='alternate.example.org'
+ const original={id:crypto.randomUUID(),name:'Existing',src:'全部',rule:'智能分流',fmt:'Mihomo / Clash',enabled:true,
+  devices:[{id:crypto.randomUUID(),name:'Existing device'}]}
+ subs=[original]
+ const before=JSON.stringify(original)
+ const fixture={domestic:'https://mirror.example.org/release/v1', 'resource-parser':'https://script.example.org/loon.js'}
+ go=()=>{};toast=()=>{}
+ editDistribution()
+ assert.match(dialog.innerHTML,/alternate\.example\.org/)
+ assert.match(dialog.innerHTML,/自定义解析地址/)
+ await submit({custom:'https://host.example.org/rules?secret=x'})
+ assert.match(err.textContent,/HTTPS 地址/)
+ assert.equal(distribution,undefined)
+ persist=async()=>{throw Error('save failed')}
+ await submit(fixture)
+ assert.equal(err.textContent,'save failed')
+ assert.equal(distribution,undefined)
+ persist=async()=>{}
+ await submit(fixture)
+ assert.equal(snapshot().distribution.domestic,'https://mirror.example.org/release/v1/')
+ assert.equal(snapshot().distribution['resource-parser'],'https://script.example.org/loon.js')
+ assert.equal(JSON.stringify(subs[0]),before)
+})()`))
+
 test('subscription recovery keeps identity and avoids occupied names',async()=>{
  await runPanelTest(`
  ;(async()=>{

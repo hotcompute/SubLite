@@ -2,6 +2,7 @@ import { browserReader } from './reader.mjs'
 import html from 'virtual:panel'
 import {api,readSubscription,scheduledUpdate} from './api.mjs'
 import {pruneDownloads} from './downloads.mjs'
+import {isSubscriptionHost} from './distribution.mjs'
 import { createRemoteJWKSet, jwtVerify } from 'jose'
 let jwks, issuer
 const headers = {'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Content-Security-Policy':"frame-ancestors 'none'; object-src 'none'; base-uri 'none'"}
@@ -10,7 +11,7 @@ export default {
  async fetch(request,env,ctx){
   const url=new URL(request.url)
   if(!env.DATA_KEY||!env.SUB_HOST||env.SUB_HOST===env.PANEL_HOST)return error(503)
-  if(url.hostname===env.SUB_HOST)return readSubscription(request,env,ctx)
+  if(isSubscriptionHost(url.hostname,env))return readSubscription(request,env,ctx)
   if(!env.PANEL_HOST || url.hostname!==env.PANEL_HOST || url.protocol!=='https:')return error(403)
   if(!/^[a-z0-9-]+$/.test(env.ACCESS_TEAM||'')||!env.ACCESS_AUD||!env.ADMIN_EMAIL||!env.DB)return error(503)
   const token=request.headers.get('Cf-Access-Jwt-Assertion')

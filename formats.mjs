@@ -1,7 +1,8 @@
 import { check, bytes, b64, decode, sourceURL } from "./state.mjs";
 
 import { smartBindings, smartCatalog, subscriptionTemplate, supported } from "./presets.mjs";
-import { clientPolicy, policyServices, ruleAssetOrigin, singBoxDefaultDomains, stablePolicy } from "./policy.mjs";
+import { clientPolicy, defaultPolicyDomains, policyServices, stablePolicy } from "./policy.mjs";
+import { parserFields, resourceParser, ruleMirror } from "./distribution.mjs";
 export { supported };
 import { parseNode, canonicalParams } from "./links.mjs";
 const names = {
@@ -1062,7 +1063,7 @@ export function resolveRules(state, sub, fmt, profile = clientPolicy(sub, fmt)) 
   return result;
 }
 
-export function format(state, sub, fmt, { preview = false } = {}) {
+export function format(state, sub, fmt, { preview = false, mirror, useParser = false } = {}) {
   check(supported.includes(fmt), "format");
   const { candidates, nodes, flagged, ads, strict } = selectNodes(state, sub);
   check(candidates.length, "empty");
@@ -1214,6 +1215,13 @@ export function format(state, sub, fmt, { preview = false } = {}) {
     groups[0].members = [...options, clash ? "DIRECT" : "direct", ...pool];
   }
   const rules = [], remote = {}, singSets = [], iniSets = [];
+  const mirrorBase = !xr && profile.preset === stablePolicy ? ruleMirror(state.distribution, mirror) : "";
+  const parser = useParser ? resourceParser(state.distribution, fmt) : "";
+  const resolvedRules = resolveRules(state, sub, fmt, profile);
+  // These clients can match local rules before subscriptions. Keep the existing
+  // local domains when a profile already binds a custom remote resource.
+  const keepExistingLocalDomains = (qx || fmt === "Loon") &&
+    resolvedRules.some(({ rule }) => rule.content?.startsWith("https://"));
   const routeSummary = preview ? [] : undefined;
   const chosenTargets = new Map();
   function resolveTarget(target) {
@@ -1271,8 +1279,9 @@ export function format(state, sub, fmt, { preview = false } = {}) {
       });
       rules.push(["RULE-SET", tag, to]);
     } else if (qx) {
-      iniSets.push(url.href + ", tag=" + tag + ", force-policy=" + mapQX(to) + ", enabled=true");
-    } else if (fmt === "Loon" && stable) {
+      iniSets.push(url.href + ", tag=" + tag + ", force-policy=" + mapQX(to) +
+        (parser && !stable ? ", opt-parser=true" : "") + ", enabled=true");
+    } else if (fmt === "Loon") {
       iniSets.push(url.href + ", policy=" + to + ", tag=" + tag + ", enabled=true");
     } else {
       rules.push(["RULE-SET", url.href, to]);
@@ -1285,7 +1294,7 @@ export function format(state, sub, fmt, { preview = false } = {}) {
     for (const cidr of ["10.0.0.0/8", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16"])
       rules.push(["IP-CIDR", cidr, "DIRECT", ...localAddressRuleOptions]);
   }
-  for (const { rule: x, binding: e } of resolveRules(state, sub, fmt, profile)) {
+  for (const { rule: x, binding: e } of resolvedRules) {
     const target = e.target || e.policy;
     let to;
     try {
@@ -1303,14 +1312,15 @@ export function format(state, sub, fmt, { preview = false } = {}) {
     }
     routeSummary?.push({ name: x.name, target: to });
     if (x.service) {
+      const domains = keepExistingLocalDomains ? x.service.seed : defaultPolicyDomains.get(x.service.id);
       if (sb) {
-        rules.push(["DOMAIN-SUFFIX", singBoxDefaultDomains.get(x.service.id), to]);
+        rules.push(["DOMAIN-SUFFIX", domains, to]);
       } else {
-        for (const host of x.service.seed) rules.push(["DOMAIN-SUFFIX", host, to]);
-        if (!xr) {
-          const suffix = clash ? ".yaml" : qx ? ".qx.list" : ".list";
-          addRemote(new URL(x.service.id + suffix, ruleAssetOrigin), to, "", true);
-        }
+        for (const host of domains) rules.push(["DOMAIN-SUFFIX", host, to]);
+      }
+      if (mirrorBase) {
+        const suffix = clash ? ".yaml" : sb ? ".json" : qx ? ".qx.list" : ".list";
+        addRemote(new URL(x.service.id + suffix, mirrorBase), to, "", true);
       }
       continue;
     }
@@ -1451,6 +1461,7 @@ export function format(state, sub, fmt, { preview = false } = {}) {
     ignored,
     ...summary,
     body: [
+      ...(parser ? [qx ? "[general]" : "[General]", parserFields[fmt] + " = " + parser] : []),
       qx ? "[server_local]" : "[Proxy]",
       ...lines,
       qx ? "[policy]" : "[Proxy Group]",
