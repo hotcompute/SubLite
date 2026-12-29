@@ -272,7 +272,7 @@ test("auto links select a client format and count the delivered format for the s
   const config = await pull(shadowrocket);
   assert.equal(config.status, 200);
   assert.equal(config.headers.get("vary"), null);
-  assert.match(await config.text(), /^\[Proxy\]/);
+  assert.match(await config.text(), /^\[Proxy\]/m);
   url.searchParams.delete("fmt");
   assert.equal(await (await pull(shadowrocket)).text(), raw);
   url.searchParams.delete("device");
@@ -286,7 +286,7 @@ test("each configuration uses its own template when exported for a different cli
   sub.fmt = "sing-box";
   sub.rule = "全局代理";
   sub.rulesByFormat = { Stash: "全局代理" };
-  assert.deepEqual(JSON.parse(format(state, sub, sub.fmt).body).route.rules, []);
+  assert.deepEqual(JSON.parse(format(state, sub, sub.fmt).body).route.rules.filter(rule => rule.action !== "hijack-dns"), []);
   assert.deepEqual(parse(format(state, sub, "Stash").body).rules, ["MATCH,节点选择"]);
   assert.ok(parse(format(state, sub, "Mihomo / Clash").body).rules.some(rule => rule.includes("chatgpt.com")));
   assert.match(format(state, sub, "Quantumult X").body, /host-suffix,chatgpt\.com,/);
@@ -367,14 +367,14 @@ test("stable rules emit native policy groups and custom-only can explicitly clea
   assert.ok(stash["proxy-groups"].some(group => group.type === "fallback"));
   assert.match(make("Loon", "priority"), /^故障转移 = fallback, .+, url=https:\/\/[^,]+, interval=600$/m);
   assert.doesNotMatch(make("Loon", "priority"), /\[Remote Rule]/);
-  assert.match(make("Loon", "priority", "stable-v1", { mirror: "public" }), /\[Remote Rule]\nhttps:\/\/.+\.list, policy=节点选择/);
+  assert.match(make("Loon", "priority", "stable-v1", { mirror: "public", publicMirror: "https://r2.example.net/v1/" }), /\[Remote Rule]\nhttps:\/\/.+\.list, policy=节点选择/);
   assert.match(make("Shadowrocket", "latency"), /^自动选择 = url-test,/m);
   assert.doesNotMatch(make("Shadowrocket", "latency"), /^RULE-SET,/m);
-  assert.match(make("Shadowrocket", "latency", "stable-v1", { mirror: "public" }), /^RULE-SET,https:\/\/.+\.list,节点选择$/m);
+  assert.match(make("Shadowrocket", "latency", "stable-v1", { mirror: "public", publicMirror: "https://r2.example.net/v1/" }), /^RULE-SET,https:\/\/.+\.list,节点选择$/m);
   const qx = make("Quantumult X", "priority");
   assert.match(qx, /^available=节点选择,/m);
   assert.doesNotMatch(qx, /\[filter_remote]/);
-  assert.match(make("Quantumult X", "priority", "stable-v1", { mirror: "public" }),
+  assert.match(make("Quantumult X", "priority", "stable-v1", { mirror: "public", publicMirror: "https://r2.example.net/v1/" }),
     /\[filter_remote]\nhttps:\/\/.+\.qx\.list, tag=set0, force-policy=节点选择/);
   assert.match(qx, /^final,节点选择$/m);
   const sing = JSON.parse(make("sing-box", "latency"));
@@ -473,7 +473,39 @@ test("Mihomo and sing-box keep native service selectors and saved routing preced
   }
 });
 
-test("signed sing-box subscriptions select full HY2 pins by core version and count each successful pull once", async () => {
+test("airport DoH overrides use each application's native DNS fields and preserve default routing", async () => {
+  const { env, state, sub } = setup();
+  const primary = "https://dns.example.net/dns-query", secondary = "https://192.0.2.10/dns-query";
+  const source = { name: "source", enabled: true, mode: "manual", ua: "test", url: "", cycle: "", nodeDNS: [primary, secondary] };
+  state.sources = [source];
+  sub.policyPlugin = "stable-v1";
+  source.nodeDNS = ["https://user:token@example.net/dns-query"];
+  await assert.rejects(save(env, state, 0, "save"));
+  source.nodeDNS = [primary, secondary];
+  assert.equal(await save(env, state, 0, "save"), 1);
+  for (const fmt of ["Mihomo / Clash", "Stash"]) {
+    const { dns, rules } = parse(format(state, sub, fmt).body);
+    assert.deepEqual(dns["proxy-server-nameserver-policy"]["example.org"],
+      source.nodeDNS.map(host => fmt === "Stash" ? host : host + "#DIRECT"));
+    assert.equal(dns["proxy-server-nameserver"].length, 2);
+    assert.ok(rules.some(rule => rule.includes("chatgpt.com")));
+  }
+  const { dns, inbounds } = JSON.parse(format(state, sub, "sing-box").body);
+  assert.equal(inbounds.find(inbound => inbound.tag === "node-dns-in").listen, "127.0.0.1");
+  const rules = dns.rules.filter(rule => rule.domain?.includes("example.org"));
+  assert.deepEqual(rules.map(rule => rule.action), ["evaluate", "respond", "route"]);
+  assert.equal(dns.servers.find(server => server.tag === rules[0].server).server, "dns.example.net");
+  assert.equal(dns.servers.find(server => server.tag === rules[2].server).server, "192.0.2.10");
+  assert.match(format(state, sub, "Surge").body, /^example\.org = server:https:\/\/dns\.example\.net\/dns-query,/m);
+  assert.match(format(state, sub, "Shadowrocket").body, /^example\.org = server:https:\/\/dns\.example\.net\/dns-query/m);
+  assert.match(format(state, sub, "Quantumult X").body, /^doh-server = \/example\.org\/https:\/\/dns\.example\.net\/dns-query/m);
+  assert.match(format(state, sub, "Loon").body, /server-dns="https:\/\/dns\.example\.net\/dns-query,https:\/\/192\.0\.2\.10\/dns-query"/);
+  assert.equal(JSON.parse(format(state, sub, "Xray").body).dns.servers[0].address, "https+local://dns.example.net/dns-query");
+  assert.equal(Buffer.from(format(state, sub, "Base64").body, "base64").toString(), raw);
+  assert.deepEqual((await load(env)).state.sources[0], source);
+});
+
+test("signed sing-box subscriptions retain full HY2 pins for every request agent and count each pull once", async () => {
   const { env, db, state, sub } = setup();
   const device = { id: crypto.randomUUID(), name: "测试设备" };
   Object.assign(sub, { fmt: "sing-box", policyPlugin: "stable-v1", devices: [device] });
@@ -489,28 +521,39 @@ test("signed sing-box subscriptions select full HY2 pins by core version and cou
   url.searchParams.set("fmt", "auto");
   const pull = (agent, link = url) => app.fetch(new Request(link, { headers: { "User-Agent": agent } }), env);
   const total = () => db.prepare("SELECT coalesce(sum(pulls), 0) AS count FROM download_activity").get().count;
-  for (const agent of ["sing-box/1.12.14 (macOS)", "sing-box/1.15.0-alpha.6 Android", "SFA/1.15.0 (Android)"]) {
-    assert.equal((await pull(agent)).status, 422, agent);
-    assert.equal(total(), 0);
-  }
-  const explicit = new URL(url);
-  explicit.searchParams.set("sb-pin", "1");
-  const requests = [["sing-box/1.15.0-alpha.7 macOS"], ["sing-box/1.15.0-rc.1 Android"], ["SFA/1.15.0 (Android)", explicit]];
+  const savedLink = new URL(url);
+  savedLink.searchParams.set("sb-pin", "1");
+  const fixed = new URL(url);
+  fixed.searchParams.set("fmt", "sing-box");
+  const requests = [
+    ["sing-box/1.15.0-alpha.18 (macOS)", url],
+    ["SFA/1.15.0 (Android)", url],
+    ["sing-box/1.12.14 (macOS)", url],
+    ["SFA/1.15.0 (Android)", savedLink],
+    ["Unknown/1.0", fixed],
+  ];
   for (const [i, [agent, link]] of requests.entries()) {
     const response = await pull(agent, link);
     assert.equal(response.status, 200, agent);
-    assert.equal(response.headers.get("vary"), "User-Agent");
+    assert.equal(response.headers.get("vary"), link === fixed ? null : "User-Agent");
     assert.equal(response.headers.get("x-sublite-skipped"), "0");
     const config = JSON.parse(await response.text());
     const { tls } = config.outbounds.find(out => out.type === "hysteria2");
     assert.deepEqual(tls.certificate_sha256, [Buffer.from(pin, "hex").toString("base64")]);
     assert.equal(tls.insecure, undefined);
-    assert.equal(config.route.default_domain_resolver, "node-dns");
+    assert.equal(config.route.default_domain_resolver, "resolved-nodes");
+    const local = config.inbounds.find(item => item.tag === "node-dns-in");
+    const resolver = config.dns.servers.find(item => item.tag === "resolved-nodes");
+    assert.equal(resolver.server_port, local.listen_port);
+    assert.equal(resolver.server, local.listen);
+    assert.equal(local.network, "udp");
     assert.equal(total(), i + 1);
   }
-  const panelExport = await post("export", { id: sub.id, fmt: "sing-box", fullPin: true });
+  const panelExport = await post("export", { id: sub.id, fmt: "sing-box" });
   assert.equal(panelExport.status, 200);
-  assert.equal(new URL((await panelExport.json()).link).searchParams.get("sb-pin"), "1");
+  const exportResult = await panelExport.json();
+  assert.equal(new URL(exportResult.link).searchParams.get("sb-pin"), null);
+  assert.equal(exportResult.body, format(state, sub, "sing-box").body);
   assert.equal(total(), requests.length);
   const current = await load(env);
   assert.equal(current.revision, 1);
@@ -520,6 +563,7 @@ test("signed sing-box subscriptions select full HY2 pins by core version and cou
 test("default client profiles and counters survive loss of GitHub, the primary host, or a rule mirror", async (t) => {
   const { env, db, state, sub } = setup();
   env.SUB_BACKUP_HOST = "backup.example.com";
+  env.RULE_MIRROR_URL = "https://r2.example.net/v1/";
   state.distribution = { custom: "https://mirror.example.org/v1/", "resource_parser_url": "https://parse.example.org/qx.js" };
   const device = crypto.randomUUID();
   Object.assign(sub, { policyPlugin: "stable-v1", fmt: "Mihomo / Clash", devices: [{ id: device, name: "测试设备" }] });
@@ -531,7 +575,9 @@ test("default client profiles and counters survive loss of GitHub, the primary h
   const info = await api(new Request(`https://${env.PANEL_HOST}/api/state`, {
     headers: { "x-sublite-ui": "1", "sec-fetch-site": "same-origin" },
   }), env);
-  assert.equal((await info.json()).backupHost, env.SUB_BACKUP_HOST);
+  const distribution = await info.json();
+  assert.equal(distribution.backupHost, env.SUB_BACKUP_HOST);
+  assert.equal(distribution.publicMirror, env.RULE_MIRROR_URL);
   const primary = new URL((await (await post("link", { id: sub.id, device })).json()).link);
   const backup = new URL((await (await post("link", { id: sub.id, device, entry: "backup" })).json()).link);
   assert.equal(primary.pathname, backup.pathname);
@@ -550,7 +596,7 @@ test("default client profiles and counters survive loss of GitHub, the primary h
     return app.fetch(new Request(url, { headers: { "User-Agent": ua } }), env);
   };
   const clients = [
-    ["Mihomo / Clash", "Mihomo/1.19 macOS"], ["Stash", "Stash/3.6 iOS"], ["sing-box", "sing-box/1.12 Android"],
+    ["Mihomo / Clash", "Mihomo/1.19 macOS"], ["Stash", "Stash/3.6 iOS"], ["sing-box", "sing-box/1.15.0-beta.7 Android"],
     ["Surge", "Surge/6.0 macOS"], ["Shadowrocket", "Shadowrocket/2.2 iOS", true],
     ["Base64", "Shadowrocket/2.2 iOS"], ["Quantumult X", "Quantumult%20X/1.9 iOS"],
     ["Loon", "Loon/3.3 iOS"], ["Xray", "Xray/26.12 Linux", true], ["URI", "curl/8.0 Linux", true],
@@ -578,7 +624,7 @@ test("default client profiles and counters survive loss of GitHub, the primary h
       else if (fmt === "URI") assert.equal(body, raw);
       else if (["Surge", "Shadowrocket", "Quantumult X", "Loon"].includes(fmt)) {
         const qx = fmt === "Quantumult X";
-        assert.match(body, qx ? /^\[server_local]\ntrojan=/ : /^\[Proxy]\nTest = trojan,/i);
+        assert.match(body, qx ? /^\[server_local]\ntrojan=/m : /^\[Proxy]\nTest = trojan,/im);
         assert.match(body, qx ? /^\[policy]\nurl-latency-benchmark=节点选择,/m : /^\[Proxy Group]\n节点选择 = select,/m);
         assert.match(body, qx ? /^host-suffix,chatgpt\.com,节点选择$/m : /^DOMAIN-SUFFIX,chatgpt\.com,节点选择$/m);
         assert.match(body, qx ? /^final,节点选择$/m : /^FINAL,节点选择$/m);
@@ -598,6 +644,12 @@ test("default client profiles and counters survive loss of GitHub, the primary h
   const withMirror = await selected.text();
   assert.match(withMirror, /https:\/\/mirror\.example\.org\/v1\/ai\.qx\.list/);
   assert.match(withMirror, /resource_parser_url = https:\/\/parse\.example\.org\/qx\.js/);
+  optedIn.searchParams.set("mirror", "public");
+  const fromR2 = JSON.parse(await (await get(optedIn, "sing-box/1.15.0-beta.7")).text());
+  assert.ok(fromR2.route.rule_set.every(rule => rule.url.startsWith(env.RULE_MIRROR_URL)));
+  assert.equal(fromR2.route.rule_set.length, 6);
+  assert.ok(fromR2.route.rule_set.every(rule => rule.http_client.detour === "direct"));
+
   assert.equal(workerFetch.mock.callCount(), 0);
   assert.deepEqual(await load(env), { revision: 1, state });
   sub.devices = [];
@@ -1011,8 +1063,7 @@ test("Xray XHTTP + Reality aliases and HY2 certificate pin protection", () => {
   const y = format(state, sub, "Mihomo / Clash").body;
   assert.equal(parse(y).proxies[0].fingerprint, pin);
   assert.match(parseFeed(y, "a").nodes[0].url, /pinSHA256=/);
-  assert.throws(() => format(state, sub, "sing-box"), /sing-box-pin-required/);
-  const sbResult = format(state, sub, "sing-box", { fullPin: true });
+  const sbResult = format(state, sub, "sing-box");
   const sb = JSON.parse(sbResult.body).outbounds.find(
     (x) => x.type === "hysteria2",
   );
@@ -1020,7 +1071,7 @@ test("Xray XHTTP + Reality aliases and HY2 certificate pin protection", () => {
   assert.equal(sb.tls.insecure, undefined);
   assert.match(parseFeed(sbResult.body, "a").nodes[0].url, new RegExp("pinSHA256=" + pin));
   state.nodes = parseFeed("hy2://pwd@example.org:443?insecure=1&pinSHA256=" + pin, "a").nodes;
-  const pinned = JSON.parse(format(state, sub, "sing-box", { fullPin: true }).body).outbounds.find(out => out.type === "hysteria2");
+  const pinned = JSON.parse(format(state, sub, "sing-box").body).outbounds.find(out => out.type === "hysteria2");
   assert.equal(pinned.tls.insecure, undefined);
   assert.equal(parse(format(state, sub, "Mihomo / Clash").body).proxies[0]["skip-cert-verify"], undefined);
   const xr = JSON.parse(format(state, sub, "Xray").body).outbounds[0]
@@ -1028,6 +1079,10 @@ test("Xray XHTTP + Reality aliases and HY2 certificate pin protection", () => {
   assert.equal(xr.pinnedPeerCertSha256, pin);
   const stash = parse(format(state, sub, "Stash").body).proxies[0];
   assert.equal(stash["server-cert-fingerprint"], pin);
+
+  state.nodes = parseFeed("hy2://pwd@example.org:443?sni=example.org", "a").nodes;
+  const unpinned = JSON.parse(format(state, sub, "sing-box").body).outbounds.find(out => out.type === "hysteria2");
+  assert.deepEqual(unpinned.tls, { enabled: true, server_name: "example.org" });
 });
 test("VLESS compatibility fields and TLS pins map across exporters", () => {
   const { state, sub } = setup();
@@ -1142,11 +1197,7 @@ test("production node mix exports with graceful field handling", () => {
   ).nodes;
   sub.ids = state.nodes.map((n) => n.uid);
   sub.filterAds = false;
-  const run = (fmt) => format(state, sub, fmt, { fullPin: fmt === "sing-box" });
-  const compatible = format(state, sub, "sing-box");
-  assert.equal(compatible.exported, 4);
-  assert.equal(compatible.skipped, 1);
-  assert.match(compatible.warnings.join(" "), /需要整证书指纹校验/);
+  const run = (fmt) => format(state, sub, fmt);
   for (const fmt of [
     "URI",
     "Base64",
@@ -1295,7 +1346,7 @@ test("region policy keeps its scope after turning off probes", () => {
     if (fmt === "Xray")
       assert.match(JSON.parse(off).routing.rules[0].outboundTag, /HK02/);
     else if (fmt === "sing-box")
-      assert.equal(JSON.parse(off).route.rules[0].outbound, "HK02");
+      assert.equal(JSON.parse(off).route.rules.find(rule => rule.action === "route").outbound, "HK02");
     else assert.equal(parse(off).rules[0], "DOMAIN,example.org,HK02");
   }
 });

@@ -13,12 +13,11 @@ export function isSubscriptionHost(host, env) {
 }
 
 export const mirrorChoices = {
-  public: "公开镜像",
+  public: "自有 R2 镜像",
   domestic: "国内镜像",
   international: "海外镜像",
   custom: "自定义镜像",
 };
-const publicMirror = "https://cdn.jsdelivr.net/gh/hotcompute/SubLite@policy-rules/v1/";
 export const parserFields = { "Quantumult X": "resource_parser_url", Loon: "resource-parser" };
 const endpointKeys = ["domestic", "international", "custom", ...Object.values(parserFields)];
 
@@ -41,9 +40,14 @@ export function normalizeDistribution(settings = {}) {
     [key, endpoint(value, Object.hasOwn(mirrorChoices, key))]));
 }
 
-export function ruleMirror(settings, choice) {
-  if (choice === "public") return publicMirror;
+export function ruleMirror(settings, choice, publicMirror) {
+  if (choice === "public") return endpoint(publicMirror, true);
   return Object.hasOwn(mirrorChoices, choice) ? endpoint(settings?.[choice], true) : "";
+}
+
+export function publishedRuleMirror(env) {
+  try { return endpoint(env.RULE_MIRROR_URL, true); }
+  catch { return ""; }
 }
 
 export function resourceParser(settings, fmt) {
@@ -52,13 +56,4 @@ export function resourceParser(settings, fmt) {
 
 export function supportsRuleMirror(fmt) {
   return ["Mihomo / Clash", "Stash", "sing-box", "Surge", "Shadowrocket", "Quantumult X", "Loon"].includes(fmt);
-}
-
-export function supportsSingBoxFullPin(userAgent = "") {
-  // Identify the core version, rather than the graphical client's app version.
-  const version = /\bsing[ ._-]?box[ /]v?(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)[.-](\d+))?(?=$|[\s(;+/])/i.exec(userAgent);
-  if (!version) return false;
-  const [, major, minor, patch, channel, build] = version;
-  if (+major !== 1 || +minor !== 15) return +major > 1 || (+major === 1 && +minor > 15);
-  return +patch > 0 || channel?.toLowerCase() !== "alpha" || +build >= 7;
 }

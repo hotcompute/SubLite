@@ -37,3 +37,22 @@ node setup.mjs
 - 结束临时授权可执行 `npx wrangler logout`。保管本地生成的 wrangler.json，其中含部署信息。DATA_KEY 仅在 Worker Secret 中，丢失后不能从数据库还原明文。定期从面板下载备份并加密保存。
 - 升级前备份，下载最新版到新目录，执行相同命令，选中原账号，确认原域名并输入 UPDATE。不要删除原 Worker 或重建密钥。安装中断后若提示同名数据库，先核对资源归属和备份，脚本会停止覆盖。
 - 访问 403 时核对团队前缀、AUD、邮箱和策略。更新超时或出现 CPU 超限时先减少节点、规则和单轮刷新量，查看 [Workers 控制台](https://dash.cloudflare.com/?to=/:account/workers-and-pages)。定时任务变更可能需要[数分钟传播](https://developers.cloudflare.com/workers/configuration/cron-triggers/)。
+
+
+## 自有规则镜像
+
+建立仅用于公开规则的 R2 Bucket，为该 Bucket 配置自有 HTTPS 域名。Bucket 仅发布生成的规则、校验清单和许可证。订阅和工作区继续由原 Worker 和 D1 分发。
+
+在 GitHub 仓库配置 Actions Variables。
+
+| 变量 | 值 |
+| --- | --- |
+| `SUBLITE_RULES_R2_BUCKET` | R2 Bucket 名称 |
+| `SUBLITE_RULES_R2_ENDPOINT` | R2 S3 API 端点 |
+| `SUBLITE_RULES_R2_PUBLIC_URL` | Bucket 自有域名的 HTTPS `/v1/` 目录 |
+
+在 GitHub Actions Secrets 配置 `SUBLITE_RULES_R2_ACCESS_KEY_ID` 和 `SUBLITE_RULES_R2_SECRET_ACCESS_KEY`。使用只对该 Bucket 开放对象读写的 R2 凭证。
+
+`Update public rule assets` 验证规则后发布到 `v1/releases/<manifest-sha256>/`，通过公共域名验证清单，再同步 `v1/` 目录。历史版本目录可用于回退。确认镜像可用之后，把同一 `/v1/` 目录设为生产 Worker 的普通变量 `RULE_MIRROR_URL`。默认订阅依旧内嵌基础 DNS 和分流规则。镜像地址只用于用户选用完整规则时导出，更新由 GitHub Actions 执行。
+
+备用订阅域名单独绑定到同一 Worker，并设置 `SUB_BACKUP_HOST`。不要使用 R2 域名作为签名订阅域名。

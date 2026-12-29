@@ -3,6 +3,7 @@ import { parse as yaml } from "yaml";
 import { supported } from "./presets.mjs";
 import { stablePolicy, validPolicyOverrides } from "./policy.mjs";
 import { isSubscriptionHost, normalizeDistribution } from "./distribution.mjs";
+import { normalizeNodeDNS } from "./dns.mjs";
 const enc = new TextEncoder(),
   dec = new TextDecoder("utf-8", { fatal: true });
 export const bytes = (s) => enc.encode(s);
@@ -115,6 +116,7 @@ export function validate(s) {
       ),
     );
     check([undefined, "cloud", "browser", "manual"].includes(a.mode));
+    normalizeNodeDNS(a.nodeDNS);
     if (a.mode !== "manual" || a.url) sourceURL(a.url, true);
     if (a.mode === "browser") {
       check(Number.isSafeInteger(a.lastTry ?? 0));

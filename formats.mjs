@@ -5,6 +5,7 @@ import { childPolicyServices, clientPolicy, defaultPolicyDomains, detailedPolicy
 import { parserFields, resourceParser, ruleMirror } from "./distribution.mjs";
 export { supported };
 import { parseNode, canonicalParams } from "./links.mjs";
+import { appendLoonDNS, clashDNS, defaultNodeDNS, inetDNS, nodeDNSPolicies, proxyDomainNames, singDNS, xrayDNS } from "./dns.mjs";
 const names = {
   ChatGPT: "聊天助手 · ChatGPT",
   Claude: "智能助手 · Claude",
@@ -29,9 +30,6 @@ const names = {
   China: "国内网站",
 };
 const testURL = "https://www.gstatic.com/generate_204";
-const nodeDNS = ["223.5.5.5", "223.6.6.6"];
-const singBoxNodeDNS = "node-dns";
-const singBoxPinRequired = "sing-box-pin-required";
 const builtinTargets = { 直连: "DIRECT", 拒绝: "REJECT", 代理: "节点选择" };
 const builtinCatalogs = new Map(supported.map(fmt =>
   [fmt, new Map(smartCatalog.filter(rule => rule.fmt === fmt).map(rule => [rule.id, rule]))]));
@@ -47,7 +45,7 @@ function certificateHashes(value) {
   );
   return list.map((x) => x.toLowerCase());
 }
-function parsed(n, fmt, fullPin = false) {
+function parsed(n, fmt) {
   const d = parseNode(n.url);
   const a = d.user,
     b = d.password,
@@ -306,7 +304,6 @@ function parsed(n, fmt, fullPin = false) {
           if (pins.length === 1) p.certPins = pins;
           else ignore("证书指纹(多值)", true);
         } else if (fmt === "sing-box" && type === "hysteria2") {
-          check(fullPin, singBoxPinRequired);
           p.certPins = pins;
           delete p["skip-cert-verify"];
         } else if (fmt === "Xray") {
@@ -924,7 +921,13 @@ function xConfig(pairs, groups, rules, test, final) {
   const tags = new Map(
     pairs.map(({ p }, i) => [p.name, "线路" + i + "·" + p.name]),
   );
-  const outbounds = pairs.map(({ p, x }) => ({ ...x, tag: tags.get(p.name) }));
+  const domains = new Set(proxyDomainNames(pairs));
+  const outbounds = pairs.map(({ p, x }) => ({
+    ...x, tag: tags.get(p.name),
+    ...(domains.has(p.server.toLowerCase().replace(/\.$/, "")) && {
+      streamSettings: { ...x.streamSettings, sockopt: { ...x.streamSettings?.sockopt, domainStrategy: "UseIP" } },
+    }),
+  }));
   outbounds.push(
     { protocol: "freedom", tag: "DIRECT" },
     { protocol: "blackhole", tag: "REJECT" },
@@ -1080,7 +1083,7 @@ export function resolveRules(state, sub, fmt, profile = clientPolicy(sub, fmt)) 
   return result;
 }
 
-export function format(state, sub, fmt, { preview = false, mirror, useParser = false, fullPin = false } = {}) {
+export function format(state, sub, fmt, { preview = false, mirror, useParser = false, publicMirror } = {}) {
   check(supported.includes(fmt), "format");
   const { candidates, nodes, flagged, ads, strict } = selectNodes(state, sub);
   check(candidates.length, "empty");
@@ -1139,10 +1142,9 @@ export function format(state, sub, fmt, { preview = false, mirror, useParser = f
       ...Object.values(names),
     ]);
   const ignoredMap = new Map();
-  let skippedPins = 0;
   for (const n of nodes) {
     try {
-      const p = parsed(n, fmt, fullPin),
+      const p = parsed(n, fmt),
         base = p.name;
       for (let j = 2; used.has(p.name); j++) p.name = base + " " + j;
       if (fmt === "Stash" && p.type === "hysteria2") {
@@ -1177,10 +1179,6 @@ export function format(state, sub, fmt, { preview = false, mirror, useParser = f
       pairs.push({ n, p, x });
       used.add(p.name);
     } catch (err) {
-      if (err.message === singBoxPinRequired) {
-        skippedPins++;
-        continue;
-      }
       if (warnings.length < 8)
         warnings.push(
           n.name.slice(0, 50) +
@@ -1208,10 +1206,8 @@ export function format(state, sub, fmt, { preview = false, mirror, useParser = f
       "已忽略当前客户端不支持的字段：" +
         optionalIgnored.map(label).join("、"),
     );
-  if (skippedPins)
-    warnings.unshift(skippedPins + " 个 HY2 节点需要整证书指纹校验。请使用 sing-box 1.15.0-alpha.7 或更新核心，并选择对应导出模式。");
   if (!pairs.length) {
-    const e = Error(skippedPins > 0 ? singBoxPinRequired : "empty");
+    const e = Error("empty");
     e.warnings = warnings;
     throw e;
   }
@@ -1239,7 +1235,7 @@ export function format(state, sub, fmt, { preview = false, mirror, useParser = f
     groups[0].members = [...options, clash ? "DIRECT" : "direct", ...pool];
   }
   const rules = [], remote = {}, singSets = [], iniSets = [];
-  const mirrorBase = !xr && profile.preset === stablePolicy ? ruleMirror(state.distribution, mirror) : "";
+  const mirrorBase = !xr && profile.preset === stablePolicy ? ruleMirror(state.distribution, mirror, publicMirror) : "";
   const parser = useParser ? resourceParser(state.distribution, fmt) : "";
   const resolvedRules = resolveRules(state, sub, fmt, profile);
   // These clients can match local rules before subscriptions. Keep the existing
@@ -1312,7 +1308,7 @@ export function format(state, sub, fmt, { preview = false, mirror, useParser = f
     } else if (sb) {
       singSets.push({
         type: "remote", tag, format: url.pathname.endsWith(".srs") ? "binary" : "source",
-        url: url.href, download_detour: "direct", update_interval: "1d",
+        url: url.href, http_client: { detour: "direct" }, update_interval: "1d",
       });
       rules.push(["RULE-SET", tag, to]);
     } else if (qx) {
@@ -1392,6 +1388,9 @@ export function format(state, sub, fmt, { preview = false, mirror, useParser = f
   const summary = preview ? {
     strategy: { preset: profile.preset, mode: profile.mode, final, routes: routeSummary },
   } : {};
+  const dnsPolicies = nodeDNSPolicies(state.sources, pairs);
+  const domesticDNSDomains = [...new Set(rules.filter(([kind, , to]) => kind === "DOMAIN-SUFFIX" && to === "DIRECT")
+    .flatMap(([, domain]) => domain))];
   if (xr)
     return {
       exported,
@@ -1399,8 +1398,10 @@ export function format(state, sub, fmt, { preview = false, mirror, useParser = f
       warnings,
       ignored,
       ...summary,
-      body: JSON.stringify(xConfig(pairs, groups, rules, test, final), null, 2),
+      body: JSON.stringify({ dns: xrayDNS(dnsPolicies), ...xConfig(pairs, groups, rules, test, final) }, null, 2),
     };
+  if (fmt === "Stash" && domesticDNSDomains.length)
+    rules.unshift(...defaultNodeDNS.map(url => ["IP-CIDR", new URL(url).hostname + "/32", "DIRECT", "no-resolve"]));
   if (clash)
     return {
       exported,
@@ -1416,15 +1417,9 @@ export function format(state, sub, fmt, { preview = false, mirror, useParser = f
                 "allow-lan": false,
                 mode: "rule",
                 "log-level": "info",
-                dns: {
-                  enable: true,
-                  "enhanced-mode": "redir-host",
-                  "default-nameserver": nodeDNS,
-                  nameserver: ["system"],
-                  "proxy-server-nameserver": nodeDNS.map(ip => "https://" + ip + "/dns-query#DIRECT"),
-                },
               }
             : {}),
+          dns: clashDNS(fmt, dnsPolicies, domesticDNSDomains, main),
           proxies: pairs.map((x) => x.p),
           "proxy-groups": groups.map((g) => ({
             name: g.name,
@@ -1443,7 +1438,10 @@ export function format(state, sub, fmt, { preview = false, mirror, useParser = f
           .map(([key, value]) => key + ": " + JSON.stringify(value))
           .join("\n") + "\n",
     };
-  if (sb)
+  if (sb) {
+    // An explicit domain_resolver targets one transport. Loopback feeds its queries
+    // back into the native DNS rule engine, where the secondary DoH can take over.
+    const loopbackPort = 32000 + (Number.parseInt(sub.id?.slice(0, 8) || "0", 16) || 0) % 10000;
     return {
       exported,
       skipped,
@@ -1452,10 +1450,11 @@ export function format(state, sub, fmt, { preview = false, mirror, useParser = f
       ...summary,
       body: JSON.stringify(
         {
-          dns: {
-            servers: [{ type: "local", tag: "system-dns" }, { type: "https", tag: singBoxNodeDNS, server: nodeDNS[0] }],
-            final: "system-dns",
-          },
+          dns: singDNS(dnsPolicies, proxyDomainNames(pairs), domesticDNSDomains, main, loopbackPort),
+          inbounds: [
+            { type: "tun", tag: "tun-in", address: ["172.31.255.1/30", "fdfe:dcba:9876::1/126"], auto_route: true },
+            { type: "direct", tag: "node-dns-in", listen: "127.0.0.1", listen_port: loopbackPort, network: "udp" },
+          ],
           outbounds: [
             ...groups.map((g) => ({
               type: g.auto || g.failover ? "urltest" : "selector",
@@ -1475,25 +1474,29 @@ export function format(state, sub, fmt, { preview = false, mirror, useParser = f
           route: {
             // Reject is an action in sing-box rather than an outbound tag.
             final: final === "DIRECT" ? "direct" : main,
-            default_domain_resolver: singBoxNodeDNS,
+            auto_detect_interface: true,
+            default_domain_resolver: "resolved-nodes",
             rule_set: singSets,
-            rules: [...rules.map(([k, d, to]) => ({
-              [{ "IP-CIDR6": "ip_cidr" }[k] ||
-              k.toLowerCase().replace("-", "_")]: Array.isArray(d) ? d : [d],
-              ...(to === "REJECT"
-                ? { action: "reject" }
-                : {
-                    action: "route",
-                    outbound: to === "DIRECT" ? "direct" : to,
-                  }),
-            })), ...(final === "REJECT" ? [{ action: "reject" }] : [])],
+            rules: [
+              { inbound: "node-dns-in", action: "hijack-dns" },
+              { inbound: "tun-in", port: 53, action: "hijack-dns" },
+              ...rules.map(([k, d, to]) => ({
+                [{ "IP-CIDR6": "ip_cidr" }[k] ||
+                  k.toLowerCase().replace("-", "_")]: Array.isArray(d) ? d : [d],
+                ...(to === "REJECT"
+                  ? { action: "reject" }
+                  : { action: "route", outbound: to === "DIRECT" ? "direct" : to }),
+              })),
+              ...(final === "REJECT" ? [{ action: "reject" }] : []),
+            ],
           },
         },
         null,
         2,
       ),
     };
-  const lines = pairs.map((x) => ini(x.p, fmt)),
+  }
+  const lines = pairs.map(({ n, p }) => fmt === "Loon" ? appendLoonDNS(ini(p, fmt), n, p, dnsPolicies) : ini(p, fmt)),
     mapTarget = (x) => qx ? mapQX(x) : x;
   const ruleType = (k) => qx ? k === "IP-CIDR6" ? "ip6-cidr" : k.replace("DOMAIN", "host").toLowerCase() : k;
   const filters = rules.map(([k, d, t, ...options]) =>
@@ -1530,7 +1533,8 @@ export function format(state, sub, fmt, { preview = false, mirror, useParser = f
     ignored,
     ...summary,
     body: [
-      ...(parser ? [qx ? "[general]" : "[General]", parserFields[fmt] + " = " + parser] : []),
+      ...(qx && parser ? ["[general]", parserFields[fmt] + " = " + parser] : []),
+      ...inetDNS(fmt, dnsPolicies, qx ? undefined : parser),
       qx ? "[server_local]" : "[Proxy]",
       ...lines,
       qx ? "[policy]" : "[Proxy Group]",
