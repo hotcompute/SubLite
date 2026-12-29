@@ -1,7 +1,7 @@
 import { check, bytes, b64, decode, sourceURL } from "./state.mjs";
 
 import { smartBindings, smartCatalog, subscriptionTemplate, supported } from "./presets.mjs";
-import { clientPolicy, policyServices, ruleAssetOrigin, stablePolicy } from "./policy.mjs";
+import { clientPolicy, policyServices, ruleAssetOrigin, singBoxDefaultDomains, stablePolicy } from "./policy.mjs";
 export { supported };
 import { parseNode, canonicalParams } from "./links.mjs";
 const names = {
@@ -1303,10 +1303,14 @@ export function format(state, sub, fmt, { preview = false } = {}) {
     }
     routeSummary?.push({ name: x.name, target: to });
     if (x.service) {
-      for (const host of x.service.seed) rules.push(["DOMAIN-SUFFIX", host, to]);
-      if (!xr) {
-        const suffix = clash ? ".yaml" : sb ? ".json" : qx ? ".qx.list" : ".list";
-        addRemote(new URL(x.service.id + suffix, ruleAssetOrigin), to, "", true);
+      if (sb) {
+        rules.push(["DOMAIN-SUFFIX", singBoxDefaultDomains.get(x.service.id), to]);
+      } else {
+        for (const host of x.service.seed) rules.push(["DOMAIN-SUFFIX", host, to]);
+        if (!xr) {
+          const suffix = clash ? ".yaml" : qx ? ".qx.list" : ".list";
+          addRemote(new URL(x.service.id + suffix, ruleAssetOrigin), to, "", true);
+        }
       }
       continue;
     }
@@ -1396,7 +1400,7 @@ export function format(state, sub, fmt, { preview = false } = {}) {
             rule_set: singSets,
             rules: [...rules.map(([k, d, to]) => ({
               [{ "IP-CIDR6": "ip_cidr" }[k] ||
-              k.toLowerCase().replace("-", "_")]: [d],
+              k.toLowerCase().replace("-", "_")]: Array.isArray(d) ? d : [d],
               ...(to === "REJECT"
                 ? { action: "reject" }
                 : {

@@ -22,6 +22,8 @@ const smartServices = [
  ['ChinaMedia','国内影音','bilibili.com bilibili.tv bilivideo.com hdslb.com b23.tv iqiyi.com qiyi.com youku.com douyin.com douyinvod.com music.163.com','直连'],
  ['China','国内常用网站','cn baidu.com bdstatic.com qq.com weixin.com wechat.com taobao.com tmall.com alipay.com alicdn.com jd.com 360buyimg.com zhihu.com zhimg.com weibo.com sinaimg.com xiaohongshu.com xhscdn.com meituan.com amap.com deepseek.com','直连']
 ]
+export const smartServiceDomains = new Map(smartServices.map(([group, , domains]) => [group, domains.split(" ")]));
+
 export const supported = [
   "URI", "Base64", "Mihomo / Clash", "Stash", "sing-box", "Surge",
   "Shadowrocket", "Quantumult X", "Loon", "Xray",
@@ -30,8 +32,8 @@ export const autoSubscriptionFormat = "auto";
 
 export const smartCatalog = supported
   .filter((fmt) => fmt !== "URI" && fmt !== "Base64")
-  .flatMap((fmt) => smartServices.map(([group, name, domains, policy = "代理"]) => {
-    const suffixes = domains.split(" ");
+  .flatMap((fmt) => smartServices.map(([group, name, , policy = "代理"]) => {
+    const suffixes = smartServiceDomains.get(group);
     const yaml = fmt === "Stash" || fmt === "Mihomo / Clash";
     const qx = fmt === "Quantumult X";
     const content = fmt === "sing-box"

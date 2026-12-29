@@ -88,7 +88,7 @@
 
 选线、未命中规则的出口和服务覆盖按客户端格式保存。导出窗口显示该次生成的实际规则去向。旧有的规则绑定、订阅 ID、设备和签名链接继续使用。小火箭节点订阅、URI 和 Base64 的分流由客户端管理。
 
-GitHub Actions 将 v2fly 域名表和 Loyalsoldier 中国 IP 段编译为公开的客户端原生规则文件，校验后更新 policy-rules 分支。客户端按各自格式刷新公开文件。Xray 使用轻量内嵌规则。管理员自定义的策略保存在工作区。首次发布该版本前应先运行 Update public rule assets 工作流，并确认 policy-rules 分支的 v1/manifest.json 可访问。
+GitHub Actions 将 v2fly 域名表和 Loyalsoldier 中国 IP 段编译为公开的客户端原生规则文件，校验后更新 policy-rules 分支。使用远程默认规则的客户端按各自格式刷新这些文件。sing-box 随订阅导出内嵌常用服务和地区域名，首次启动即可匹配这些规则。公开的大型国内域名表和中国 IP 段适用于使用远程默认规则的格式。Xray 使用轻量内嵌规则。管理员自定义的策略保存在工作区，显式绑定的远程规则由客户端下载。首次发布该版本前应先运行 Update public rule assets 工作流，并确认 policy-rules 分支的 v1/manifest.json 可访问。
 
 | 类别 | 默认策略 |
 | --- | --- |

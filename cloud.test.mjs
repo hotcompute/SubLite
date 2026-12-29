@@ -315,6 +315,7 @@ test("client policy overlays keep existing device links and rules independent wi
   const oldLink = (await (await post("link", { id: sub.id, device })).json()).link;
   sub.policyByFormat = {
     "Mihomo / Clash": { preset: "stable-v1", mode: "manual", final: "代理", targets: { netflix: "region:香港" } },
+    "sing-box": { preset: "stable-v1", mode: "manual", final: "代理", targets: { netflix: "region:日本" } },
     Surge: { preset: "stable-v1", mode: "priority", final: "直连", targets: { netflix: "region:日本" } },
   };
   await save(env, state, 1, "save");
@@ -338,6 +339,11 @@ test("client policy overlays keep existing device links and rules independent wi
   assert.match(ini, /^DOMAIN-SUFFIX,netflix\.com,JP01$/m);
   assert.match(ini, /^FINAL,DIRECT$/m);
   assert.doesNotMatch(ini, /custom\.example/);
+  const sing = await pull("sing-box/1.12.14 (iOS)");
+  assert.equal(sing.status, 200);
+  const config = await sing.json();
+  assert.deepEqual(config.route.rule_set, []);
+  assert.equal(config.route.rules.find(rule => rule.domain_suffix?.includes("netflix.com")).outbound, "JP01");
   const fallback = await pull("Mozilla/5.0 (Macintosh) Chrome/130");
   assert.equal(fallback.status, 200);
   assert.equal(Buffer.from(await fallback.text(), "base64").toString(), state.nodes.map(n => n.url).join("\n"));
@@ -345,7 +351,8 @@ test("client policy overlays keep existing device links and rules independent wi
   assert.equal(current.revision, 2);
   assert.deepEqual(current.state.subs[0], sub);
   assert.deepEqual(db.prepare("SELECT device, fmt, pulls FROM download_activity ORDER BY rowid").all()
-    .map(row => Object.values(row)), [[device, "Mihomo / Clash", 1], [device, "Surge", 1], [device, "Base64", 1]]);
+    .map(row => Object.values(row)), [[device, "Mihomo / Clash", 1], [device, "Surge", 1],
+    [device, "sing-box", 1], [device, "Base64", 1]]);
 });
 
 test("stable rules emit native policy groups and custom-only can explicitly clear defaults", () => {
@@ -368,8 +375,13 @@ test("stable rules emit native policy groups and custom-only can explicitly clea
   const sing = JSON.parse(make("sing-box", "latency"));
   assert.equal(sing.outbounds[0].default, "自动选择");
   assert.equal(sing.outbounds.find(out => out.tag === "自动选择").type, "urltest");
-  assert.ok(sing.route.rule_set.every(set => set.type === "remote" && set.format === "source"));
-  assert.ok(sing.route.rules.some(rule => rule.rule_set?.includes("set0")));
+  assert.deepEqual(sing.route.rule_set, []);
+  assert.ok(sing.route.rules.every(rule => !rule.rule_set));
+  const aiIndex = sing.route.rules.findIndex(rule => rule.domain_suffix?.includes("chatgpt.com"));
+  const googleIndex = sing.route.rules.findIndex(rule => rule.domain_suffix?.includes("google.com"));
+  assert.ok(aiIndex >= 0 && aiIndex < googleIndex);
+  assert.ok(sing.route.rules[aiIndex].domain_suffix.includes("gemini.google.com"));
+  assert.equal(sing.route.rules.find(rule => rule.domain_suffix?.includes("alipay.com")).outbound, "direct");
   const xray = JSON.parse(make("Xray", "fixed"));
   assert.deepEqual(xray.routing.balancers, []);
   assert.ok(xray.routing.rules.at(-1).outboundTag.startsWith("线路0"));
@@ -381,6 +393,20 @@ test("stable rules emit native policy groups and custom-only can explicitly clea
   assert.equal(fallback.strategy.routes.find(row => row.name === "Netflix").target, "节点选择");
   assert.match(fallback.warnings.join(" "), /Netflix 的自定义出口暂不可用/);
   assert.equal(unavailable.targets.netflix, "region:香港");
+});
+
+test("sing-box keeps explicitly bound remote rules alongside offline defaults", () => {
+  const { state, sub } = setup();
+  const url = "https://rules.example.org/personal.srs";
+  state.custom.push({ id: "personal", fmt: "sing-box", name: "个人规则", kind: "rule-set", content: url });
+  sub.policyPlugin = "stable-v1";
+  sub.external = [{ id: "personal", target: "拒绝" }];
+  const { route } = JSON.parse(format(state, sub, "sing-box").body);
+  assert.deepEqual(route.rule_set.map(({ type, format, url }) => ({ type, format, url })), [
+    { type: "remote", format: "binary", url },
+  ]);
+  assert.deepEqual(route.rules.find(rule => rule.rule_set), { rule_set: [route.rule_set[0].tag], action: "reject" });
+  assert.ok(route.rules.some(rule => rule.domain_suffix?.includes("youtube.com")));
 });
 
 test("feed parsing and clients", () => {
