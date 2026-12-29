@@ -90,7 +90,7 @@
 
 默认分流随配置内嵌一份常用域名规则。首次拉取并导入后，客户端即可在 GitHub 或规则镜像不可达时启动。显式绑定的自定义远程规则仍由客户端下载。Xray 通过固定格式链接获取 JSON，未知客户端的自动识别链接继续返回 Base64。
 
-sing-box 默认分流提供「AI 服务」「Netflix」和「流媒体」三个独立选线组。各组初始跟随「节点选择」，可以在客户端换成单个节点或直连。在面板已指定服务出口时，导出沿用该出口。基础规则覆盖 ChatGPT、Claude、Gemini、Copilot、OpenRouter、YouTube、Disney+、Prime Video、Max、Spotify、Apple TV+ 和 DAZN 等服务。
+Mihomo 和 sing-box 的默认分流包含「AI 服务」「Netflix」「流媒体」，并细分 AI 和流媒体服务。细分组默认跟随上级组，可在客户端改选单个节点或直连。面板已保存的上级出口继续适用于下级，细分服务有独立设置时优先使用。已绑定的自定义规则仍优先。
 
 ### 订阅分发
 
@@ -103,7 +103,7 @@ sing-box 默认分流提供「AI 服务」「Netflix」和「流媒体」三个�
 | 类别 | 默认策略 |
 | --- | --- |
 | ChatGPT、Claude、Gemini、Copilot、其他海外 AI | 分组跟随 「节点选择」 |
-| Netflix、Disney+ / Hulu、YouTube、Prime Video、Max、Spotify、TikTok、Twitch | 每组可单独选择线路 |
+| Netflix、Disney+ / Hulu、YouTube、Prime Video、Max、Apple TV+、Spotify、TikTok、Twitch、其他流媒体 | 每组可单独选择线路 |
 | Telegram、社交、开发、Google、游戏 | 分组跟随 「节点选择」 |
 | Apple、国内影音、国内常用网站 | 直连 |
 | 其他流量 | 「节点选择」 |
@@ -152,4 +152,8 @@ sing-box 默认分流提供「AI 服务」「Netflix」和「流媒体」三个�
 
 编辑节点时可在端口栏输入 `443,20000-40000`，也可保留主端口并在参数栏填写 `mport`、`ports` 或 `server_ports`。后者指定完整跳跃集合，主端口需要参与时请显式列出。请勿填写互相冲突的范围。间隔支持 `hopInterval`、`hop-interval`、`hop_interval`，默认 30 秒，可填写 5–86400 秒，例如 `30s` 或 `1m`。服务端需已将这些 UDP 端口转发到同一个 HY2 服务。
 
-Mihomo 使用 ports，sing-box 使用 server_ports，新版 Xray 使用 Hysteria 2 和 finalmask 中的 udphop。旧版核心可能无法识别这些字段。客户端不支持的选项可能导致该节点被跳过，请查看导出提示。`tls.certificate_sha256` 直到 sing-box 1.15.0 才加入，当前稳定版无法加载该字段；因此 sing-box 导出会忽略证书指纹并提示，保持正常 CA 校验而不自动关闭证书验证。不要为了兼容自行删除必需字段或关闭证书校验。
+Mihomo 使用 ports，sing-box 使用 server_ports，新版 Xray 使用 Hysteria 2 和 finalmask 中的 udphop。旧版核心可能无法识别这些字段。客户端不支持的选项可能导致该节点被跳过，请查看导出提示。
+
+Mihomo 使用独立的直连 DoH 解析节点域名，网页域名可继续使用系统 DNS。sing-box 也用独立的直连 DoH 作为出站节点的默认域名解析器。
+
+sing-box 从 1.15.0-alpha.7 起支持 HY2 的整证书指纹。订阅请求标识包含兼容的核心版本时，会自动保留原始指纹；如果 App 只报告自己的版本，请在导出窗口选择「1.15.0-alpha.7 或更新（支持 HY2 指纹）」，并使用对应链接或配置文件。旧核心会跳过依赖整证书指纹的 HY2 节点；全部节点都依赖该功能时，订阅返回 HTTP 422。

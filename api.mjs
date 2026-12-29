@@ -14,7 +14,7 @@ import {
 import { format, supported } from "./formats.mjs";
 import { autoSubscriptionFormat } from "./presets.mjs";
 import { identifyClient, listDownloads, recordDownload } from "./downloads.mjs";
-import { backupSubscriptionHost, isSubscriptionHost } from "./distribution.mjs";
+import { backupSubscriptionHost, isSubscriptionHost, supportsSingBoxFullPin } from "./distribution.mjs";
 export const common = {
   "Cache-Control": "private, no-store",
   "X-Content-Type-Options": "nosniff",
@@ -86,11 +86,13 @@ export async function readSubscription(req, env, ctx) {
     const { state } = await load(env);
     const sub = state?.subs.find((s) => s.enabled && s.id === m[1]);
     if (!sub || (device && !sub.devices?.some((d) => d.id === device))) return fail(404);
-    const client = identifyClient(req.headers.get("user-agent"));
+    const userAgent = req.headers.get("user-agent") || "";
+    const client = identifyClient(userAgent);
     const fmt = auto ? client.format : requested || sub.fmt;
     const { body, skipped } = format(state, sub, fmt, {
       mirror: u.searchParams.get("mirror"),
       useParser: u.searchParams.get("parser") === "1",
+      fullPin: u.searchParams.get("sb-pin") === "1" || supportsSingBoxFullPin(userAgent),
     });
     const recorded = recordDownload(env.DB, sub, device, fmt, client.label)
       .catch(() => console.warn("SubLite download activity write failed"));
@@ -99,12 +101,13 @@ export async function readSubscription(req, env, ctx) {
     return new Response(body, {
       headers: {
         ...common,
-        ...(auto && { Vary: "User-Agent" }),
+        ...((auto || fmt === "sing-box") && { Vary: "User-Agent" }),
         "Content-Type": "text/plain; charset=utf-8",
         "X-SubLite-Skipped": String(skipped),
       },
     });
-  } catch {
+  } catch (error) {
+    if (error.message === "sing-box-pin-required") return fail(422, "sing-box-pin-required");
     return fail(404);
   }
 }
@@ -192,20 +195,19 @@ export async function api(req, env) {
     if (u.pathname === "/api/export") {
       const sub = state?.subs.find((x) => x.id === input.id && x.enabled);
       check(sub && supported.includes(input.fmt), "format");
-      const { body, exported, skipped, warnings, ignored } = format(
-        state,
-        sub,
-        input.fmt,
-      );
+      const fullPin = input.fmt === "sing-box" && input.fullPin === true;
+      const { body, exported, skipped, warnings, ignored } = format(state, sub, input.fmt, { fullPin });
       const base = await subscriptionLink(env, state, { id: sub.id });
-      const link = base && input.fmt !== sub.fmt ? base + "?fmt=" + encodeURIComponent(input.fmt) : base;
-      return reply({ body, exported, skipped, warnings, ignored, link });
+      const link = base ? new URL(base) : null;
+      if (link && input.fmt !== sub.fmt) link.searchParams.set("fmt", input.fmt);
+      if (link && fullPin) link.searchParams.set("sb-pin", "1");
+      return reply({ body, exported, skipped, warnings, ignored, link: link?.href ?? base });
     }
     return fail(404);
   } catch (e) {
     if (e.warnings)
       return Response.json(
-        { error: "empty", warnings: e.warnings },
+        { error: e.message, warnings: e.warnings },
         { status: 422, headers: common },
       );
     const codes = {

@@ -385,7 +385,8 @@ test("stable rules emit native policy groups and custom-only can explicitly clea
   const aiIndex = sing.route.rules.findIndex(rule => rule.domain_suffix?.includes("chatgpt.com"));
   const googleIndex = sing.route.rules.findIndex(rule => rule.domain_suffix?.includes("google.com"));
   assert.ok(aiIndex >= 0 && aiIndex < googleIndex);
-  assert.ok(sing.route.rules[aiIndex].domain_suffix.includes("gemini.google.com"));
+  const geminiIndex = sing.route.rules.findIndex(rule => rule.domain_suffix?.includes("gemini.google.com"));
+  assert.ok(geminiIndex >= 0 && geminiIndex < googleIndex);
   assert.equal(sing.route.rules.find(rule => rule.domain_suffix?.includes("alipay.com")).outbound, "direct");
   const xray = JSON.parse(make("Xray", "fixed"));
   assert.deepEqual(xray.routing.balancers, []);
@@ -414,37 +415,106 @@ test("sing-box keeps explicitly bound remote rules alongside offline defaults", 
   assert.ok(route.rules.some(rule => rule.domain_suffix?.includes("youtube.com")));
 });
 
-test("sing-box has independent AI, Netflix, and media selectors with saved overrides taking precedence", () => {
+test("Mihomo and sing-box keep native service selectors and saved routing precedence", () => {
   const { state, sub } = setup();
-  const fmt = "sing-box";
   state.nodes = parseFeed("trojan://fixture@hk.example.org:443#AI%20%E6%9C%8D%E5%8A%A1\n" +
     "trojan://fixture@jp.example.org:443#JP01", "fixture").nodes;
   sub.policyPlugin = "stable-v1";
-  const make = () => JSON.parse(format(state, sub, fmt).body);
-  const target = (config, host) => config.route.rules.find(rule => rule.domain_suffix?.includes(host));
-  const initial = make();
-  const ai = target(initial, "chatgpt.com").outbound;
-  assert.equal(ai, "AI 服务 2");
-  for (const [tag, domains] of [[ai, ["claude.ai", "gemini.google.com", "sora.com", "openrouter.ai"]],
-    ["Netflix", ["netflix.com", "fast.com"]], ["流媒体", ["youtube.com", "disneyplus.com", "tv.apple.com", "dazn.com"]]]) {
-    const group = initial.outbounds.find(out => out.tag === tag);
-    assert.equal(group.type, "selector");
-    assert.equal(group.default, "节点选择");
-    assert.deepEqual(group.outbounds, ["节点选择", "AI 服务", "JP01", "direct"]);
-    for (const domain of domains) assert.equal(target(initial, domain).outbound, tag);
-  }
-  assert.equal(initial.outbounds.filter(out => out.type === "urltest").length, 1);
-  assert.deepEqual(initial.route.rule_set, []);
-  assert.equal(target(initial, "google.com").outbound, "节点选择");
+  const domains = [["chatgpt.com", "ChatGPT", "AI 服务 2"], ["sora.com", "ChatGPT", "AI 服务 2"],
+    ["claude.ai", "Claude", "AI 服务 2"], ["gemini.google.com", "Gemini", "AI 服务 2"],
+    ["githubcopilot.com", "Copilot", "AI 服务 2"], ["openrouter.ai", "其他 AI", "AI 服务 2"],
+    ["netflix.com", "Netflix", "节点选择"], ["fast.com", "Netflix", "节点选择"],
+    ["youtube.com", "YouTube", "流媒体"], ["disneyplus.com", "Disney+ / Hulu", "流媒体"],
+    ["tv.apple.com", "Apple TV+", "流媒体"], ["dazn.com", "其他流媒体", "流媒体"], ["twitch.tv", "Twitch", "流媒体"]];
+  for (const fmt of ["sing-box", "Mihomo / Clash"]) {
+    sub.policyByFormat = undefined;
+    const sb = fmt === "sing-box";
+    state.custom = [{ id: "custom-test", fmt, name: "自定义", kind: "文本",
+      content: sb ? '{"rules":[{"domain_suffix":["example.org"]}]}' : "DOMAIN-SUFFIX,example.org" }];
+    sub.external = [...smartBindings(fmt), { id: "custom-test", target: "直连" }];
+    const make = () => sb ? JSON.parse(format(state, sub, fmt).body) : parse(format(state, sub, fmt).body);
+    const groups = config => sb ? config.outbounds : config["proxy-groups"];
+    const target = (config, host) => {
+      if (sb) {
+        const rule = config.route.rules.find(rule => rule.domain_suffix?.includes(host));
+        return rule?.outbound ?? rule?.action;
+      }
+      return config.rules.find(rule => rule.startsWith("DOMAIN-SUFFIX," + host + ","))?.split(",")[2];
+    };
+    const initial = make();
+    for (const [domain, tag, parent] of domains) {
+      const group = groups(initial).find(out => (out.tag ?? out.name) === tag);
+      assert.equal(group?.type, sb ? "selector" : "select", tag);
+      if (sb) assert.deepEqual(group.outbounds, [parent, "AI 服务", "JP01", "direct"]);
+      else {
+        assert.deepEqual(group.proxies, [parent, "DIRECT"]);
+        assert.equal(group["include-all-proxies"], true);
+        assert.equal(group["default-selected"], parent);
+      }
+      assert.equal(target(initial, domain), tag, domain);
+    }
+    assert.equal(groups(initial).filter(out => ["urltest", "url-test"].includes(out.type)).length, 1);
+    assert.equal(target(initial, "google.com"), "节点选择");
+    assert.equal(target(initial, "example.org"), sb ? "direct" : "DIRECT");
+    if (sb) assert.deepEqual(initial.route.rule_set, []);
+    else assert.deepEqual(initial.dns["proxy-server-nameserver"], [
+      "https://223.5.5.5/dns-query#DIRECT", "https://223.6.6.6/dns-query#DIRECT",
+    ]);
 
-  sub.policyByFormat = { [fmt]: { preset: "stable-v1", mode: "manual", final: "直连",
-    targets: { ai: "代理", netflix: "region:日本", media: "拒绝" } } };
-  const overridden = make();
-  assert.equal(target(overridden, "chatgpt.com").outbound, "节点选择");
-  assert.equal(target(overridden, "netflix.com").outbound, "JP01");
-  assert.equal(target(overridden, "youtube.com").action, "reject");
-  assert.equal(overridden.route.final, "direct");
-  assert.equal(overridden.outbounds.some(out => [ai, "Netflix", "流媒体"].includes(out.tag)), false);
+    sub.policyByFormat = { [fmt]: { preset: "stable-v1", mode: "manual", final: "直连",
+      targets: { ai: "代理", "ai-claude": "直连", netflix: "region:日本", media: "拒绝" } } };
+    const overridden = make();
+    assert.equal(target(overridden, "chatgpt.com"), "节点选择");
+    assert.equal(target(overridden, "claude.ai"), sb ? "direct" : "DIRECT");
+    assert.equal(target(overridden, "netflix.com"), "JP01");
+    assert.equal(target(overridden, "youtube.com"), sb ? "reject" : "REJECT");
+    assert.equal(sb ? overridden.route.final : overridden.rules.at(-1), sb ? "direct" : "MATCH,DIRECT");
+    assert.equal(groups(overridden).some(out => ["AI 服务 2", "Netflix", "流媒体"].includes(out.tag ?? out.name)), false);
+  }
+});
+
+test("signed sing-box subscriptions select full HY2 pins by core version and count each successful pull once", async () => {
+  const { env, db, state, sub } = setup();
+  const device = { id: crypto.randomUUID(), name: "测试设备" };
+  Object.assign(sub, { fmt: "sing-box", policyPlugin: "stable-v1", devices: [device] });
+  const pin = "ab".repeat(32);
+  const [pinned] = parseFeed("hy2://fixture@pinned.example.org:443?pinSHA256=" + pin, "source").nodes;
+  state.nodes = [pinned];
+  await save(env, state, 0, "save");
+  const post = (path, input) => api(new Request(`https://${env.PANEL_HOST}/api/${path}`, {
+    method: "POST", headers: { "content-type": "application/json", origin: `https://${env.PANEL_HOST}`,
+      "x-sublite-ui": "1", "sec-fetch-site": "same-origin" }, body: JSON.stringify(input),
+  }), env);
+  const url = new URL((await (await post("link", { id: sub.id, device: device.id })).json()).link);
+  url.searchParams.set("fmt", "auto");
+  const pull = (agent, link = url) => app.fetch(new Request(link, { headers: { "User-Agent": agent } }), env);
+  const total = () => db.prepare("SELECT coalesce(sum(pulls), 0) AS count FROM download_activity").get().count;
+  for (const agent of ["sing-box/1.12.14 (macOS)", "sing-box/1.15.0-alpha.6 Android", "SFA/1.15.0 (Android)"]) {
+    assert.equal((await pull(agent)).status, 422, agent);
+    assert.equal(total(), 0);
+  }
+  const explicit = new URL(url);
+  explicit.searchParams.set("sb-pin", "1");
+  const requests = [["sing-box/1.15.0-alpha.7 macOS"], ["sing-box/1.15.0-rc.1 Android"], ["SFA/1.15.0 (Android)", explicit]];
+  for (const [i, [agent, link]] of requests.entries()) {
+    const response = await pull(agent, link);
+    assert.equal(response.status, 200, agent);
+    assert.equal(response.headers.get("vary"), "User-Agent");
+    assert.equal(response.headers.get("x-sublite-skipped"), "0");
+    const config = JSON.parse(await response.text());
+    const { tls } = config.outbounds.find(out => out.type === "hysteria2");
+    assert.deepEqual(tls.certificate_sha256, [Buffer.from(pin, "hex").toString("base64")]);
+    assert.equal(tls.insecure, undefined);
+    assert.equal(config.route.default_domain_resolver, "node-dns");
+    assert.equal(total(), i + 1);
+  }
+  const panelExport = await post("export", { id: sub.id, fmt: "sing-box", fullPin: true });
+  assert.equal(panelExport.status, 200);
+  assert.equal(new URL((await panelExport.json()).link).searchParams.get("sb-pin"), "1");
+  assert.equal(total(), requests.length);
+  const current = await load(env);
+  assert.equal(current.revision, 1);
+  assert.deepEqual(current.state.subs, [sub]);
 });
 
 test("default client profiles and counters survive loss of GitHub, the primary host, or a rule mirror", async (t) => {
@@ -941,16 +1011,18 @@ test("Xray XHTTP + Reality aliases and HY2 certificate pin protection", () => {
   const y = format(state, sub, "Mihomo / Clash").body;
   assert.equal(parse(y).proxies[0].fingerprint, pin);
   assert.match(parseFeed(y, "a").nodes[0].url, /pinSHA256=/);
-  const sbResult = format(state, sub, "sing-box");
-  assert.doesNotMatch(sbResult.body, /certificate_sha256/);
+  assert.throws(() => format(state, sub, "sing-box"), /sing-box-pin-required/);
+  const sbResult = format(state, sub, "sing-box", { fullPin: true });
   const sb = JSON.parse(sbResult.body).outbounds.find(
     (x) => x.type === "hysteria2",
   );
-  assert.equal(sb.tls.certificate_sha256, undefined);
-  assert.ok(
-    sbResult.ignored.some((x) => x.field === "证书指纹" && x.security),
-  );
-  assert.match(sbResult.warnings.join(" "), /已忽略安全相关字段/);
+  assert.deepEqual(sb.tls.certificate_sha256, [Buffer.from(pin, "hex").toString("base64")]);
+  assert.equal(sb.tls.insecure, undefined);
+  assert.match(parseFeed(sbResult.body, "a").nodes[0].url, new RegExp("pinSHA256=" + pin));
+  state.nodes = parseFeed("hy2://pwd@example.org:443?insecure=1&pinSHA256=" + pin, "a").nodes;
+  const pinned = JSON.parse(format(state, sub, "sing-box", { fullPin: true }).body).outbounds.find(out => out.type === "hysteria2");
+  assert.equal(pinned.tls.insecure, undefined);
+  assert.equal(parse(format(state, sub, "Mihomo / Clash").body).proxies[0]["skip-cert-verify"], undefined);
   const xr = JSON.parse(format(state, sub, "Xray").body).outbounds[0]
     .streamSettings.tlsSettings;
   assert.equal(xr.pinnedPeerCertSha256, pin);
@@ -1070,7 +1142,11 @@ test("production node mix exports with graceful field handling", () => {
   ).nodes;
   sub.ids = state.nodes.map((n) => n.uid);
   sub.filterAds = false;
-  const run = (fmt) => format(state, sub, fmt);
+  const run = (fmt) => format(state, sub, fmt, { fullPin: fmt === "sing-box" });
+  const compatible = format(state, sub, "sing-box");
+  assert.equal(compatible.exported, 4);
+  assert.equal(compatible.skipped, 1);
+  assert.match(compatible.warnings.join(" "), /需要整证书指纹校验/);
   for (const fmt of [
     "URI",
     "Base64",

@@ -43,15 +43,49 @@ export const defaultPolicyDomains = new Map(policyServices.map(({ id, seed }) =>
 ]]));
 
 // Keep these supplemental domains small enough to ship with every profile.
-export const singBoxServices = {
+export const detailedPolicyParents = {
   ai: { tag: "AI 服务", domains: ["sora.com", "chatgpt.livekit.cloud", "host.livekit.cloud", "turn.livekit.cloud",
     "openrouter.ai", "cohere.com", "cohere.ai"] },
   netflix: { tag: "Netflix", domains: ["fast.com", "nflxsearch.net"] },
   media: { tag: "流媒体", domains: ["tv.apple.com", "crunchyroll.com", "paramountplus.com", "peacocktv.com",
     "dazn.com", "dazn-api.com", "dazndn.com"] },
 };
-export const singBoxPolicyDomains = new Map(Object.entries(singBoxServices).map(([id, { domains }]) =>
+export const detailedPolicyDomains = new Map(Object.entries(detailedPolicyParents).map(([id, { domains }]) =>
   [id, [...new Set([...defaultPolicyDomains.get(id), ...domains])]]));
+
+const subservices = {
+  ai: [
+    ["chatgpt", "ChatGPT", "ChatGPT", ["sora.com", "chatgpt.livekit.cloud", "host.livekit.cloud", "turn.livekit.cloud"]],
+    ["claude", "Claude", "Claude"],
+    ["gemini", "Gemini", "Gemini"],
+    ["copilot", "Copilot", "Copilot"],
+    ["other", "其他 AI", "AI", ["openrouter.ai", "cohere.com", "cohere.ai"]],
+  ],
+  media: [
+    ["youtube", "YouTube", "YouTube"],
+    ["disney", "Disney+ / Hulu", "Disney"],
+    ["prime", "Prime Video", "PrimeVideo"],
+    ["max", "Max", "Max"],
+    ["apple-tv", "Apple TV+", null, ["tv.apple.com", "play-edge.itunes.apple.com"]],
+    ["spotify", "Spotify", "Spotify"],
+    ["tiktok", "TikTok", "TikTok"],
+    ["twitch", "Twitch", "Twitch"],
+    ["other", "其他流媒体", null, ["crunchyroll.com", "paramountplus.com", "peacocktv.com", "dazn.com", "dazn-api.com", "dazndn.com"]],
+  ],
+};
+const detailedServices = new Map(Object.entries(subservices).map(([parent, entries]) => [parent,
+  entries.map(([id, label, catalog, extra = []]) => ({
+    id: parent + "-" + id, label, domains: [...new Set([...(smartServiceDomains.get(catalog) ?? []), ...extra])],
+  })),
+]));
+
+export function childPolicyServices(fmt, parent) {
+  return fmt === "sing-box" || fmt === "Mihomo / Clash" ? detailedServices.get(parent) ?? [] : [];
+}
+
+export function policyServicesFor(fmt) {
+  return policyServices.flatMap(service => [service, ...childPolicyServices(fmt, service.id)]);
+}
 
 export function clientPolicy(sub, fmt) {
   const configured = sub.policyByFormat?.[fmt];
@@ -75,7 +109,7 @@ export function validPolicyOverrides(overrides) {
     ["代理", "直连", "拒绝"].includes(policy.final) &&
     policy.targets && typeof policy.targets === "object" && !Array.isArray(policy.targets) &&
     Object.entries(policy.targets).every(([key, target]) =>
-      policyServices.some(service => service.id === key) &&
+      policyServicesFor(fmt).some(service => service.id === key) &&
       typeof target === "string" &&
       /^(?:代理|直连|拒绝|n:[^\x00-\x1f\x7f]{1,80}|region:(?:香港|日本|新加坡|台湾|美国|韩国|英国|德国|加拿大|澳大利亚))$/.test(target),
     ),

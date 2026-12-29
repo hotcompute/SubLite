@@ -1,7 +1,7 @@
 import { check, bytes, b64, decode, sourceURL } from "./state.mjs";
 
 import { smartBindings, smartCatalog, subscriptionTemplate, supported } from "./presets.mjs";
-import { clientPolicy, defaultPolicyDomains, policyServices, singBoxPolicyDomains, singBoxServices, stablePolicy } from "./policy.mjs";
+import { childPolicyServices, clientPolicy, defaultPolicyDomains, detailedPolicyDomains, detailedPolicyParents, policyServices, stablePolicy } from "./policy.mjs";
 import { parserFields, resourceParser, ruleMirror } from "./distribution.mjs";
 export { supported };
 import { parseNode, canonicalParams } from "./links.mjs";
@@ -29,6 +29,9 @@ const names = {
   China: "国内网站",
 };
 const testURL = "https://www.gstatic.com/generate_204";
+const nodeDNS = ["223.5.5.5", "223.6.6.6"];
+const singBoxNodeDNS = "node-dns";
+const singBoxPinRequired = "sing-box-pin-required";
 const builtinTargets = { 直连: "DIRECT", 拒绝: "REJECT", 代理: "节点选择" };
 const builtinCatalogs = new Map(supported.map(fmt =>
   [fmt, new Map(smartCatalog.filter(rule => rule.fmt === fmt).map(rule => [rule.id, rule]))]));
@@ -44,7 +47,7 @@ function certificateHashes(value) {
   );
   return list.map((x) => x.toLowerCase());
 }
-function parsed(n, fmt) {
+function parsed(n, fmt, fullPin = false) {
   const d = parseNode(n.url);
   const a = d.user,
     b = d.password,
@@ -292,14 +295,20 @@ function parsed(n, fmt) {
     if (security !== "reality") {
       if (pins) {
         if (fmt === "Mihomo / Clash") {
-          if (pins.length === 1) p.fingerprint = pins[0];
-          else ignore("证书指纹(多值)", true);
+          if (pins.length === 1) {
+            p.fingerprint = pins[0];
+            if (type === "hysteria2") delete p["skip-cert-verify"];
+          } else ignore("证书指纹(多值)", true);
         } else if (fmt === "Stash") {
           if (pins.length === 1) p["server-cert-fingerprint"] = pins[0];
           else ignore("证书指纹(多值)", true);
         } else if (["Surge", "Loon", "Quantumult X"].includes(fmt)) {
           if (pins.length === 1) p.certPins = pins;
           else ignore("证书指纹(多值)", true);
+        } else if (fmt === "sing-box" && type === "hysteria2") {
+          check(fullPin, singBoxPinRequired);
+          p.certPins = pins;
+          delete p["skip-cert-verify"];
         } else if (fmt === "Xray") {
           p.certPins = pins;
         } else ignore("证书指纹", true);
@@ -370,6 +379,8 @@ function sing(p) {
       server_name: p.servername || p.sni || p.server,
       alpn: p.alpn,
     };
+    if (p.certPins) v.tls.certificate_sha256 = p.certPins.map(pin =>
+      b64(Uint8Array.from(pin.match(/../g), pair => Number.parseInt(pair, 16))));
     if (p["client-fingerprint"])
       v.tls.utls = { enabled: true, fingerprint: p["client-fingerprint"] };
     const r = p["reality-opts"];
@@ -1049,10 +1060,16 @@ export function resolveRules(state, sub, fmt, profile = clientPolicy(sub, fmt)) 
     return effective.map((binding) => ({ rule: catalog.get(binding.id), binding }));
   }
   const defaults = profile.preset === stablePolicy ? builtinBindings.get(fmt) ?? [] : [];
-  const stock = defaults.length > 0 && bindings.length === defaults.length && bindings.every((entry, index) =>
-    entry.id === defaults[index].id && (entry.target || entry.policy) === defaults[index].target);
-  const result = (stock ? [] : bindings)
-    .map((binding) => ({ rule: catalog.get(binding.id), binding }));
+  let effective = bindings;
+  if (defaults.length) {
+    // A saved stock template can also contain custom rules. Keep those rules and
+    // edited targets ahead of the current defaults.
+    const builtinTargets = new Map(defaults.map(({ id, target }) => [id, target]));
+    const builtinBindings = bindings.filter(entry => builtinTargets.has(entry.id));
+    if (builtinBindings.length === defaults.length && builtinBindings.every((entry, i) => entry.id === defaults[i].id))
+      effective = bindings.filter(entry => (entry.target || entry.policy) !== builtinTargets.get(entry.id));
+  }
+  const result = effective.map(binding => ({ rule: catalog.get(binding.id), binding }));
   if (profile.preset === stablePolicy) {
     for (const service of policyServices) {
       const target = profile.targets[service.id] ?? service.target;
@@ -1063,7 +1080,7 @@ export function resolveRules(state, sub, fmt, profile = clientPolicy(sub, fmt)) 
   return result;
 }
 
-export function format(state, sub, fmt, { preview = false, mirror, useParser = false } = {}) {
+export function format(state, sub, fmt, { preview = false, mirror, useParser = false, fullPin = false } = {}) {
   check(supported.includes(fmt), "format");
   const { candidates, nodes, flagged, ads, strict } = selectNodes(state, sub);
   check(candidates.length, "empty");
@@ -1122,9 +1139,10 @@ export function format(state, sub, fmt, { preview = false, mirror, useParser = f
       ...Object.values(names),
     ]);
   const ignoredMap = new Map();
+  let skippedPins = 0;
   for (const n of nodes) {
     try {
-      const p = parsed(n, fmt),
+      const p = parsed(n, fmt, fullPin),
         base = p.name;
       for (let j = 2; used.has(p.name); j++) p.name = base + " " + j;
       if (fmt === "Stash" && p.type === "hysteria2") {
@@ -1159,6 +1177,10 @@ export function format(state, sub, fmt, { preview = false, mirror, useParser = f
       pairs.push({ n, p, x });
       used.add(p.name);
     } catch (err) {
+      if (err.message === singBoxPinRequired) {
+        skippedPins++;
+        continue;
+      }
       if (warnings.length < 8)
         warnings.push(
           n.name.slice(0, 50) +
@@ -1186,8 +1208,10 @@ export function format(state, sub, fmt, { preview = false, mirror, useParser = f
       "已忽略当前客户端不支持的字段：" +
         optionalIgnored.map(label).join("、"),
     );
+  if (skippedPins)
+    warnings.unshift(skippedPins + " 个 HY2 节点需要整证书指纹校验。请使用 sing-box 1.15.0-alpha.7 或更新核心，并选择对应导出模式。");
   if (!pairs.length) {
-    const e = Error("empty");
+    const e = Error(skippedPins > 0 ? singBoxPinRequired : "empty");
     e.warnings = warnings;
     throw e;
   }
@@ -1257,6 +1281,19 @@ export function format(state, sub, fmt, { preview = false, mirror, useParser = f
     if (compact) chosenTargets.set(target, to);
     return to;
   }
+  function serviceSelector(name, follow) {
+    let tag = name;
+    for (let suffix = 2; used.has(tag); suffix++) tag = name + " " + suffix;
+    used.add(tag);
+    const nativeClash = fmt === "Mihomo / Clash";
+    groups.push({ name: tag, members: nativeClash ? [follow, "DIRECT"] : [follow, ...pool, "direct"], allProxies: nativeClash });
+    return tag;
+  }
+  function addDomainRules(domains, to) {
+    if (!domains.length) return;
+    if (sb) rules.push(["DOMAIN-SUFFIX", domains, to]);
+    else for (const host of domains) rules.push(["DOMAIN-SUFFIX", host, to]);
+  }
   const mapQX = (target) => ["DIRECT", "REJECT"].includes(target) ? target.toLowerCase() : target;
   function addRemote(url, to, kind, stable = false) {
     if (xr) throw Error("Xray 需要内嵌规则");
@@ -1304,36 +1341,45 @@ export function format(state, sub, fmt, { preview = false, mirror, useParser = f
       to = main;
       warnings.push(x.service.label + " 的自定义出口暂不可用，暂用节点选择");
     }
-    const service = sb && x.service ? singBoxServices[x.service.id] : undefined;
-    if (service && !Object.hasOwn(profile.targets, x.service.id)) {
-      to = service.tag;
-      for (let suffix = 2; used.has(to); suffix++) to = service.tag + " " + suffix;
-      used.add(to);
-      // Follow the existing main group by default. Selecting a node here changes
-      // only this service and uses the original test group without extra probes.
-      groups.push({ name: to, members: [main, ...pool, "direct"] });
-    }
     if (!compact && to === main && x.id === "smart-" + fmt + "-" + x.group &&
       Object.hasOwn(names, x.group) && !groups.some((g) => g.name === names[x.group])) {
       to = names[x.group];
       used.add(to);
       groups.push({ name: to, members: [main, ...options, ...pool] });
     }
-    routeSummary?.push({ name: x.name, target: to });
     if (x.service) {
-      const domains = service ? singBoxPolicyDomains.get(x.service.id)
-        : keepExistingLocalDomains ? x.service.seed : defaultPolicyDomains.get(x.service.id);
-      if (sb) {
-        rules.push(["DOMAIN-SUFFIX", domains, to]);
-      } else {
-        for (const host of domains) rules.push(["DOMAIN-SUFFIX", host, to]);
+      const parent = (sb || fmt === "Mihomo / Clash") ? detailedPolicyParents[x.service.id] : undefined;
+      const parentOverride = Object.hasOwn(profile.targets, x.service.id);
+      if (parent && !parentOverride) to = serviceSelector(parent.tag, to);
+      routeSummary?.push({ name: x.name, target: to });
+      const children = childPolicyServices(fmt, x.service.id);
+      const childDomains = new Set(children.flatMap(child => child.domains));
+      for (const child of children) {
+        const override = profile.targets[child.id];
+        let destination = to;
+        if (override) {
+          try {
+            destination = resolveTarget(override);
+          } catch (error) {
+            if (error.message !== "target") throw error;
+            warnings.push(child.label + " 的自定义出口暂不可用，暂用上级策略");
+          }
+        } else if (!parentOverride) {
+          destination = serviceSelector(child.label, to);
+        }
+        routeSummary?.push({ name: child.label, target: destination });
+        addDomainRules(child.domains, destination);
       }
+      const domains = parent ? detailedPolicyDomains.get(x.service.id)
+        : keepExistingLocalDomains ? x.service.seed : defaultPolicyDomains.get(x.service.id);
+      addDomainRules(children.length ? domains.filter(domain => !childDomains.has(domain)) : domains, to);
       if (mirrorBase) {
         const suffix = clash ? ".yaml" : sb ? ".json" : qx ? ".qx.list" : ".list";
         addRemote(new URL(x.service.id + suffix, mirrorBase), to, "", true);
       }
       continue;
     }
+    routeSummary?.push({ name: x.name, target: to });
     if (x.content.startsWith("https://")) {
       addRemote(sourceURL(x.content), to, x.kind);
     } else
@@ -1370,6 +1416,13 @@ export function format(state, sub, fmt, { preview = false, mirror, useParser = f
                 "allow-lan": false,
                 mode: "rule",
                 "log-level": "info",
+                dns: {
+                  enable: true,
+                  "enhanced-mode": "redir-host",
+                  "default-nameserver": nodeDNS,
+                  nameserver: ["system"],
+                  "proxy-server-nameserver": nodeDNS.map(ip => "https://" + ip + "/dns-query#DIRECT"),
+                },
               }
             : {}),
           proxies: pairs.map((x) => x.p),
@@ -1377,6 +1430,7 @@ export function format(state, sub, fmt, { preview = false, mirror, useParser = f
             name: g.name,
             type: g.failover ? "fallback" : g.auto ? "url-test" : "select",
             proxies: g.members,
+            ...(g.allProxies ? { "include-all-proxies": true, "default-selected": g.members[0] } : {}),
             ...(g.failover
               ? { url: testURL, interval: 600, lazy: true }
               : g.auto
@@ -1398,6 +1452,10 @@ export function format(state, sub, fmt, { preview = false, mirror, useParser = f
       ...summary,
       body: JSON.stringify(
         {
+          dns: {
+            servers: [{ type: "local", tag: "system-dns" }, { type: "https", tag: singBoxNodeDNS, server: nodeDNS[0] }],
+            final: "system-dns",
+          },
           outbounds: [
             ...groups.map((g) => ({
               type: g.auto || g.failover ? "urltest" : "selector",
@@ -1417,6 +1475,7 @@ export function format(state, sub, fmt, { preview = false, mirror, useParser = f
           route: {
             // Reject is an action in sing-box rather than an outbound tag.
             final: final === "DIRECT" ? "direct" : main,
+            default_domain_resolver: singBoxNodeDNS,
             rule_set: singSets,
             rules: [...rules.map(([k, d, to]) => ({
               [{ "IP-CIDR6": "ip_cidr" }[k] ||

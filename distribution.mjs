@@ -53,3 +53,12 @@ export function resourceParser(settings, fmt) {
 export function supportsRuleMirror(fmt) {
   return ["Mihomo / Clash", "Stash", "sing-box", "Surge", "Shadowrocket", "Quantumult X", "Loon"].includes(fmt);
 }
+
+export function supportsSingBoxFullPin(userAgent = "") {
+  // Identify the core version, rather than the graphical client's app version.
+  const version = /\bsing[ ._-]?box[ /]v?(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)[.-](\d+))?(?=$|[\s(;+/])/i.exec(userAgent);
+  if (!version) return false;
+  const [, major, minor, patch, channel, build] = version;
+  if (+major !== 1 || +minor !== 15) return +major > 1 || (+major === 1 && +minor > 15);
+  return +patch > 0 || channel?.toLowerCase() !== "alpha" || +build >= 7;
+}

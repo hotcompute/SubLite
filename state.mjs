@@ -255,6 +255,15 @@ const validURI = (s) =>
   /^(vless|vmess|trojan|ssr?|hy2|hysteria2?|tuic|socks5?|https?|wireguard|anytls):\/\/[^\s#]+(?:#.*)?$/i.test(
     s,
   );
+function importedCertificatePins(p) {
+  if (p.tls?.certificate_sha256 == null) return p.fingerprint;
+  const pins = [p.tls.certificate_sha256].flat().map(value => {
+    check(typeof value === "string" && /^[a-z0-9+/]{43}=$/i.test(value));
+    return hex(raw(value));
+  });
+  check(pins.length && pins.every(pin => pin.length === 64));
+  return pins.join(",");
+}
 function fromProxy(p) {
   p = { ...p };
   if (p.tls === "true") p.tls = true;
@@ -355,7 +364,7 @@ function fromProxy(p) {
     ...(scheme === "hysteria2"
       ? {
           ports: ranges && p.port ? ranges : undefined,
-          pinSHA256: p.fingerprint,
+          pinSHA256: importedCertificatePins(p),
           hopInterval: p.hop_interval || p["hop-interval"],
           up: p.up_mbps || p.up,
           down: p.down_mbps || p.down,

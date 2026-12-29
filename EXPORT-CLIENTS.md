@@ -207,7 +207,7 @@ sing-box 使用 JSON `outbounds`。VLESS 示例：
 - `transport.type=ws|grpc|xhttp`
 - Hysteria2：`up_mbps`、`down_mbps`、`obfs`、`server_ports`、`hop_interval`
 
-说明：`tls.certificate_sha256` 从 sing-box 1.15.0 才开始支持。为兼容当前稳定版（1.14.x 及更早），导出不会写入该字段，而是忽略来源的证书指纹并给出安全提示；仍执行正常的 CA 证书校验，不会自动设置 `insecure`。需要依赖自签名证书指纹的节点在旧版核心上可能无法连接。
+sing-box 1.15.0-alpha.7 起支持 HY2 整证书校验，导出将原始 SHA-256 指纹编码为 Base64，写入 `tls.certificate_sha256`。只有核心版本支持时才生成该字段。App 隐藏核心版本时可通过导出窗口显式选择兼容核心，链接附带 `sb-pin=1`。旧核心跳过这些节点，保留其他可用节点。Mihomo 的 `proxy-server-nameserver` 和 sing-box 的 `route.default_domain_resolver` 都使用客户端直连 DoH 解析节点域名。
 
 出处：[sing-box Outbound](https://sing-box.sagernet.org/configuration/outbound/)、[sing-box TLS](https://sing-box.sagernet.org/configuration/shared/tls/)
 
