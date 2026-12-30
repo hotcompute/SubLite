@@ -80,12 +80,10 @@ async function runModalPanelTest(body){
  const form={},err={}
  const dialog={open:true,querySelector(s){return s==='form'?form:null},showModal(){this.open=true},close(){this.open=false}}
  const listeners={}
- let asideOpen=false
- const aside={classList:{contains:c=>c==='open'&&asideOpen,add:c=>{if(c==='open')asideOpen=true},remove:c=>{if(c==='open')asideOpen=false}}}
  const nodes={}
- const get=s=>s==='dialog'?dialog:s==='#err'?err:s==='aside'?aside:(nodes[s]??={})
+ const get=s=>s==='dialog'?dialog:s==='#err'?err:(nodes[s]??={})
  const env={assert,crypto,TextEncoder,TextDecoder,URL,URLSearchParams,atob,btoa,Blob,FormData:class{constructor(t){return Object.entries(t)}},
-   setTimeout,clearTimeout,form,dialog,err,listeners,aside,
+   setTimeout,clearTimeout,form,dialog,err,listeners,
    submit:values=>form.onsubmit({preventDefault(){},target:values}),
    document:{querySelector:get,addEventListener(type,fn){(listeners[type]??=[]).push(fn)}},window:{addEventListener(){}}}
  return runInNewContext(script+'\n;'+body,env)
@@ -129,7 +127,7 @@ test('subscription recovery keeps identity and avoids occupied names',async()=>{
    subs.splice(1,1)
    assert.equal(nextSubName('快速订阅',subs),'快速订阅 1')
    nodes=[{name:'新节点',type:'trojan',src:'手动',uid:'new',url:'trojan://test@example.org:443',ok:true}]
-   const row=subscriptionRow(original,0).join('')
+   const row=subscriptionCard(original,0)
    assert.match(row,/无可用节点/)
    assert.match(row,/重新选择节点/)
    assert.ok(!row.includes('>导出<'))
@@ -148,18 +146,18 @@ test('subscription recovery keeps identity and avoids occupied names',async()=>{
    assert.equal(original.id,id)
    assert.equal(subs.length,2)
    assert.equal(original.ids.join(),'new')
-   assert.match(subscriptionRow(original,0).join(''),/>导出</)
+   assert.match(subscriptionCard(original,0),/>导出</)
    nodes[0].ok=false
    assert.equal(SubLiteCodec.selectNodes({nodes,sources},original,false).nodes.length,1)
-   assert.match(subscriptionRow(original,0).join(''),/>导出</)
+   assert.match(subscriptionCard(original,0),/>导出</)
    nodes[0].ok=null
    sources=[{name:'手动',enabled:false}]
-   assert.match(subscriptionRow(original,0).join(''),/无可用节点/)
+   assert.match(subscriptionCard(original,0),/无可用节点/)
    sources=[]
    nodes[0].name='官网 示例'
-   assert.match(subscriptionRow(original,0).join(''),/无可用节点/)
+   assert.match(subscriptionCard(original,0),/无可用节点/)
    original.filterAds=false
-   assert.match(subscriptionRow(original,0).join(''),/>导出</)
+   assert.match(subscriptionCard(original,0),/>导出</)
    nodes[0].name='新节点'
    page=3
    share=()=>{}
@@ -565,19 +563,19 @@ test('legacy manual selections distinguish missing UIDs, disabled sources and no
  const original={id:'legacy-id',name:'旧手选',ids:['gone'],enabled:true,fmt:'URI',rule:'仅节点',src:'手选组合'}
  nodes=[{uid:'live',name:'HK 01',type:'TROJAN',src:'A',url:'trojan://a@example.org:443',ok:true}]
  sources=[{name:'A',enabled:true}]
- assert.match(subscriptionRow(original,0).join(''),/无可用节点/)
+ assert.match(subscriptionCard(original,0),/无可用节点/)
  assert.equal(SubLiteCodec.selectNodes({nodes,sources},original,false).nodes.length,0)
  const matched={...original,ids:['live']}
  assert.equal(SubLiteCodec.selectNodes({nodes,sources},matched,false).nodes.length,1)
  sources[0].enabled=false
  assert.equal(SubLiteCodec.selectNodes({nodes,sources},matched,false).nodes.length,0)
- assert.match(subscriptionRow(matched,0).join(''),/无可用节点/)
+ assert.match(subscriptionCard(matched,0),/无可用节点/)
  sources[0].enabled=true
  nodes[0].ok=false
  assert.equal(SubLiteCodec.selectNodes({nodes,sources},matched,false).nodes.length,1)
  nodes[0].ok=null;nodes[0].name='官网 示例'
  assert.equal(SubLiteCodec.selectNodes({nodes,sources},matched,false).nodes.length,0)
- assert.match(subscriptionRow(matched,0).join(''),/无可用节点/)
+ assert.match(subscriptionCard(matched,0),/无可用节点/)
  matched.filterAds=false
  assert.equal(SubLiteCodec.selectNodes({nodes,sources},matched,false).nodes.length,1)
  const n=nodes[0];n.name='HK 本地';const d=SubLiteCodec.parseNode(n.url);d.name=n.name;n.url=SubLiteCodec.encodeNode(d);n.originalKey=SubLiteCodec.nodeKey('trojan://a@example.org:443#HK 01')
@@ -590,26 +588,24 @@ test('legacy manual selections distinguish missing UIDs, disabled sources and no
  subs=[original];reselect(0);assert.equal(chosen.size,0);chosen.add('new');compose()
  submitted({name:original.name,enabled:'on',fmt:'URI',rule:'仅节点',filterAds:'on'})
  assert.equal(original.id,before);assert.equal(original.ids.join(),'new')
- assert.match(subscriptionRow(original,0).join(''),/>导出</)
+ assert.match(subscriptionCard(original,0),/>导出</)
 })()`))
 
-test('sidebar closes on outside or blank clicks without swallowing menu and buttons',async()=>{
- await runModalPanelTest(`
- const click=target=>{for(const fn of listeners.click||[])fn({target})};
- const opened=()=>aside.classList.contains('open');
- aside.classList.add('open');
- click({closest:()=>null});
- assert.equal(opened(),false);
- aside.classList.add('open');
- const menu={closest:s=>s==='#menu'?menu:null};
- click(menu);
- assert.equal(opened(),true);
- aside.classList.add('open');
- const button={closest:s=>s==='aside button,aside a,aside input,aside select,aside textarea'?button:null};
- click(button);
- assert.equal(opened(),true);
- aside.classList.add('open');
- click({closest:()=>null});
- assert.equal(opened(),false);
- `)
-})
+test('mobile navigation keeps access to every management section',()=>runModalPanelTest(`
+ const click=op=>{
+  const button={dataset:{click:op},closest:()=>null}
+  for(const fn of listeners.click||[])fn({target:{closest:s=>s==='[data-click]'?button:null}})
+ }
+ initializeNavigation()
+ assert.match($('#mobileNav').innerHTML,/概览/)
+ assert.match($('#mobileNav').innerHTML,/订阅/)
+ assert.match($('#mobileNav').innerHTML,/节点/)
+ click('openNavigation()')
+ assert.equal(dialog.className,'mobile-menu')
+ assert.equal(dialog.open,true)
+ for(const label of ['机场管理','规则管理','备份恢复','系统设置'])assert.ok(dialog.innerHTML.includes(label))
+ let visited
+ go=i=>{visited=i}
+ click('go(5)')
+ assert.equal(visited,5)
+ `))
