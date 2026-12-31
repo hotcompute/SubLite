@@ -631,6 +631,7 @@ payload:
   - DOMAIN-SUFFIX,googlefiber.com
   - DOMAIN-SUFFIX,googlefiber.net
   - DOMAIN-SUFFIX,googlefinland.com
+  - DOMAIN-SUFFIX,googlegroups.com
   - DOMAIN-SUFFIX,googlemail.com
   - DOMAIN-SUFFIX,googlemaps.com
   - DOMAIN-SUFFIX,googlepagecreator.com
