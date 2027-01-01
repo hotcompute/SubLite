@@ -3,12 +3,12 @@
   "sources": [
     {
       "repository": "https://github.com/v2fly/domain-list-community",
-      "commit": "eb1a975c2602c0a031879c6754dd9b9fcaf99106",
+      "commit": "a54b319844636541ebe75d7b0d35cf390cd631a6",
       "license": "LICENSE-v2fly.txt"
     },
     {
       "repository": "https://github.com/Loyalsoldier/clash-rules/tree/release",
-      "commit": "200682ce499759f25d15cc8b09983596fef74a9b",
+      "commit": "a893f65ecee1e57651bbabe38aaff1ae9a75ec74",
       "license": "LICENSE-Loyalsoldier.txt",
       "files": [
         "china.yaml",
@@ -51,8 +51,8 @@
     },
     "china": {
       "exact": 51,
-      "suffix": 8225,
-      "ipCIDRs": 5404,
+      "suffix": 8373,
+      "ipCIDRs": 5407,
       "unsupported": 3
     }
   },
@@ -77,10 +77,10 @@
     "developer.json": "1ab4add43d460125125307768cc654d4188e63160cd10cb00d39bebfd8e1d98f",
     "developer.list": "f121319ffc255bfe8f95fda2776a117684b9ed79652bc0c39fa5b4ddf3b66b64",
     "developer.qx.list": "55806b09f804e06760827cb35dccb2e72ebaa8329756acf4f1b0b3a59cdedec0",
-    "china.yaml": "51fbac68c9c9b8e3ddf7be3797a439061ab615234941afc3930f4f939e8b40c3",
-    "china.json": "48e882e12586fe651234813f96e4a59561f5bb71f05d4153c2fc497d916f4821",
-    "china.list": "e99b2d8e7197142c1f52fa55e4ec9a84724f1693ba75c362d47c161df592904a",
-    "china.qx.list": "1b7c4c56c62f55b0935ea1372bce2a007c50bd5f8be597f53b5c931f9663dbde",
+    "china.yaml": "a4f143fc3f3a98805118ba49e8f9fe11252ca3384c01e702e91e12a06805aa20",
+    "china.json": "d68548586f6a7b3c0ab8572e6a89f86ab88e4dac0352f3efb0925cd0f9f3d48b",
+    "china.list": "54df97a4339582570e275252774744a7f10834d3dca61b0a39e0b9afb07f1d4a",
+    "china.qx.list": "cf48e5bd1c84ee033f8d1097635563af85577d171ec5e71916091f121b480030",
     "LICENSE-v2fly.txt": "b9d84a22870d3f21c91a4c6e410c9cc51d00902f5233ad0c84011479244bf7d2",
     "LICENSE-Loyalsoldier.txt": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
   }
