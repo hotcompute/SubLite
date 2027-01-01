@@ -218,6 +218,7 @@ test('cloud quick generation uses one save response and changes export format lo
  choice.value='Mihomo / Clash'
  choice.isConnected=true
  $('#privateLink').style={}
+ Object.assign($('#copy'),{dataset:{},classList:{remove(){}},querySelector:()=>$('copy-caption')})
  $('#manual').remove=()=>{}
  await quick()
  await Promise.resolve()
