@@ -3,12 +3,12 @@
   "sources": [
     {
       "repository": "https://github.com/v2fly/domain-list-community",
-      "commit": "a54b319844636541ebe75d7b0d35cf390cd631a6",
+      "commit": "5d526cdba0b04c91c4324bf258c25025ac2dbae7",
       "license": "LICENSE-v2fly.txt"
     },
     {
       "repository": "https://github.com/Loyalsoldier/clash-rules/tree/release",
-      "commit": "a893f65ecee1e57651bbabe38aaff1ae9a75ec74",
+      "commit": "e47c4cf71833773eae64e7d03b15658f79293109",
       "license": "LICENSE-Loyalsoldier.txt",
       "files": [
         "china.yaml",
